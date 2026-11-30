@@ -557,10 +557,14 @@ namespace CrazyElevator.Managers
                 case "FAIRY": return "Reveals a route past vines";
                 case "GOBLIN": return "Cuts through vines";
                 case "MUSHROOM": return "Blocks vines";
-                case "ASTRONAUT": return "Tethers the car against gravity";
+                case "ASTRONAUT": return "Tether: no gravity pull or knockback";
                 case "ALIEN": return "Uses the UFO beam as a shortcut";
                 case "BOSS": return "Bonus points on delivery";
                 case "INTERVIEW": return "Short patience";
+                case "COURIER": return "Two spaces. Express boost";
+                case "OCTOPUS": return "Inks the rival elevator";
+                case "THIEF": return "Steals the rival's points";
+                case "COMET": return "Drops a star on the rival";
             }
             foreach (SharedRider rider in AllRiders)
             {

@@ -721,6 +721,7 @@ namespace CrazyElevator.Managers
             collisionSlowTimer = collisionRecoilTimer = collisionImpact = bouncerImpact = 0;
             strongCollisionRecoil = false;
             hazardCooldown = carSpin = abilityFeedbackTime = 0f;
+            ResetRivalry();
             ResetWorldEvent();
             if (WorldOwner == this)
                 foreach (var hazard in hazards) hazard.Stunned = 0f;
@@ -2298,6 +2299,7 @@ namespace CrazyElevator.Managers
         void PlayDeliveryReaction(Rider rider, OffboardResult result, int points)
         {
             JuiceDelivery(result, points, deliveryCombo);
+            ApplyRivalryDelivery(rider, result, points);
             if (result == OffboardResult.WrongFloor)
             {
                 Play(NextAuthoredClip(kickOutSfx01, kickOutSfx02, ref kickOutSfxIndex, kickWhoosh), .9f);
@@ -2491,6 +2493,7 @@ namespace CrazyElevator.Managers
 
         public void ApplyMatchBounce(float slowSeconds, float reboundVelocity, bool strong = false)
         {
+            if (TryAnchorKnockback(slowSeconds)) return;
             bool knockedFromStop = phase != Phase.Moving;
             // Once a tutorial player is viewing the passengers, collisions may
             // move the elevator but must not switch that player into the shaft
@@ -2520,6 +2523,7 @@ namespace CrazyElevator.Managers
 
         public void ApplyMatchLateralBounce(float slowSeconds, int direction)
         {
+            if (TryAnchorKnockback(slowSeconds)) return;
             bool knockedFromStop = phase != Phase.Moving;
             ApplyMatchCollision(slowSeconds, 1f);
             if (!EnterMatchKnockbackTravel()) return;

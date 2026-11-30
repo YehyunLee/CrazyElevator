@@ -324,7 +324,10 @@ namespace CrazyElevator.Managers
             if (string.IsNullOrEmpty(kind)) return null;
             foreach (PassengerView passenger in sceneView.passengers)
                 if (passenger != null && passenger.ResolvedKind == kind) return passenger.gameObject;
-            return Resources.Load<GameObject>("Passenger-" + kind);
+            GameObject resource = Resources.Load<GameObject>("Passenger-" + kind);
+            if (resource != null) return resource;
+            string fallback = RivalArtFallback(kind);
+            return fallback != kind ? FindPassengerTemplate(fallback) : null;
         }
 
         void EnsureDimensionLineup()

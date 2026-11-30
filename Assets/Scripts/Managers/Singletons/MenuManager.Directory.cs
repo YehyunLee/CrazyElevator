@@ -248,7 +248,7 @@ namespace CrazyElevator.Managers
             directoryEntries.Clear();
             AddDimensionEntry(0, "OFFICE", "0.85 floors per second.");
             AddQuirkEntry(0, "SHAFT HAZARDS", "Monsters and tornadoes roam the shaft. Office hazards wake after 12 seconds.");
-            AddPassengerEntry(0, "COURIER", "THE COURIER", "Needs two cabin spaces. Make room for the package.");
+            AddPassengerEntry(0, "COURIER", "THE COURIER", "Needs two cabin spaces. An on-time delivery gives a 3-second Express speed boost.");
             AddPassengerEntry(0, "INTERVIEW", "THE INTERVIEWEE", "Short patience. Get them to the interview on time.");
             AddPassengerEntry(0, "HUNTER", "THE HUNTER", "Stuns nearby monsters while aboard.");
             AddPassengerEntry(0, "ELDERLY", "GRANDMA", "Slows the elevator and takes a little longer to reach the door.");
@@ -262,19 +262,22 @@ namespace CrazyElevator.Managers
 
             AddDimensionEntry(2, "UNDERWATER", "0.6 floors per second.");
             AddQuirkEntry(2, "RUST", "Rust builds while you travel in water. A Handyman clears the impairment.");
-            AddPassengerEntry(2, "DIVER", "THE DIVER", "Blocks tornado hits while aboard.");
+            AddPassengerEntry(2, "DIVER", "THE DIVER", "Blocks tornado hits while aboard. In 1v1 the mask also blocks Inky's ink.");
             AddPassengerEntry(2, "HANDYMAN", "THE HANDYMAN", "Repairs rust while aboard and restores full elevator power.");
             AddPassengerEntry(2, "ELDERLY", "GRANDMA", "Slows the elevator and takes a little longer to reach the door.");
+            AddPassengerEntry(2, "OCTOPUS", "INKY THE OCTOPUS", "1v1 trickster. An on-time delivery inks the rival elevator and slows it for 4 seconds. A rival Diver blocks the ink.");
 
             AddDimensionEntry(3, "MYSTICAL FOREST", "Meet the forest passengers.");
             AddQuirkEntry(3, "WILD GROWTH", "Glowing vines sweep across a track. Switch tracks or use a forest passenger's ability.");
             AddPassengerEntry(3, "FAIRY", "THE FAIRY", "Fireflies reveal a safe route. A clean dodge gives the elevator a short speed boost.");
             AddPassengerEntry(3, "GOBLIN", "THE GOBLIN", "Cuts through the vines and rides the side track as a shortcut.");
-            AddPassengerEntry(3, "MUSHROOM", "THE MUSHROOM", "A spore burst blocks a vine hit.");
+            AddPassengerEntry(3, "MUSHROOM", "THE MUSHROOM", "A spore burst blocks a vine hit. In 1v1 the spores also scare off Pip's pickpocket.");
+            AddPassengerEntry(3, "THIEF", "PIP THE BANDIT", "1v1 trickster. An on-time delivery steals up to 60 points from the rival. A rival Mushroom blocks the theft.");
             AddDimensionEntry(4, "SPACE", "A UFO beam moves a waiting passenger. Watch the new floor.");
             AddQuirkEntry(4, "GRAVITY WAKE", "A black hole distorts the shaft. The UFO beam pulls the elevator sideways.");
-            AddPassengerEntry(4, "ASTRONAUT", "THE ASTRONAUT", "Tethers the elevator to the track to resist the gravity pull.");
+            AddPassengerEntry(4, "ASTRONAUT", "THE ASTRONAUT", "Tethers the elevator to resist the gravity pull. In 1v1, collisions can't knock you back and Cosmo's star bounces off.");
             AddPassengerEntry(4, "ALIEN", "THE ALIEN", "Uses the UFO beam to slingshot the elevator onto a side track.");
+            AddPassengerEntry(4, "COMET", "COSMO THE STAR KID", "1v1 trickster. An on-time delivery drops a star on the rival: it spins and is stunned. A rival Astronaut blocks it.");
         }
 
         void AddDimensionEntry(int dimension, string titleText, string description)
@@ -563,7 +566,9 @@ namespace CrazyElevator.Managers
                 foreach (PassengerView passenger in passengers)
                     if (passenger != null && passenger.ResolvedKind == kind) return passenger;
             GameObject resource = Resources.Load<GameObject>("Passenger-" + kind);
-            return resource != null ? resource.GetComponent<PassengerView>() : null;
+            if (resource != null) return resource.GetComponent<PassengerView>();
+            string fallback = ElevatorManager.RivalArtFallback(kind);
+            return fallback != kind ? FindDirectoryPassenger(fallback) : null;
         }
 
         void EnsureDirectoryPreviewStage()

@@ -1411,10 +1411,21 @@ namespace CrazyElevator.Managers
             // Older scenes may not have the special prefabs assigned yet.
             string fallbackKind = rider.Kind == "HUNTER" ? "INTERVIEW"
                 : rider.Kind == "DIVER" ? "HANDYMAN"
-                : rider.Kind == "BOUNCER" ? "BOSS" : rider.Kind;
+                : rider.Kind == "BOUNCER" ? "BOSS"
+                // Rival tricksters reuse their world's art until
+                // Tools > Crazy Elevator > Rebuild Rival Passengers has run.
+                : rider.Kind == "OCTOPUS" ? "HANDYMAN"
+                : rider.Kind == "THIEF" ? "GOBLIN"
+                : rider.Kind == "COMET" ? "ASTRONAUT" : rider.Kind;
             if (prefabs != null && fallbackKind != rider.Kind)
                 foreach (PassengerView art in prefabs)
                     if (art != null && art.ResolvedKind == fallbackKind) return art;
+            if (fallbackKind != rider.Kind)
+            {
+                GameObject fallback = Resources.Load<GameObject>("Passenger-" + fallbackKind);
+                if (fallback != null && fallback.TryGetComponent(out PassengerView fallbackTemplate))
+                    return fallbackTemplate;
+            }
             return null;
         }
 

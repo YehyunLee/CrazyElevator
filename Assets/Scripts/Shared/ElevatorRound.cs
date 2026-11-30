@@ -42,6 +42,9 @@ namespace CrazyElevator.Shared
                 case PassengerFeature.ForestSporeGuard: return Kind == "MUSHROOM";
                 case PassengerFeature.GravityAnchor: return Kind == "ASTRONAUT";
                 case PassengerFeature.UfoLink: return Kind == "ALIEN";
+                case PassengerFeature.InkSplat: return Kind == "OCTOPUS";
+                case PassengerFeature.Pickpocket: return Kind == "THIEF";
+                case PassengerFeature.StarStrike: return Kind == "COMET";
                 default: return false;
             }
         }
@@ -269,30 +272,54 @@ namespace CrazyElevator.Shared
                     Add("Eli", "ELDERLY", "Please wait for me...", "SLOW", f, 1, 58, ElderlyArrivalSeconds, 4, 175);
                 if (world == PassengerTheme.Candy)
                     Add("The Trio", "GROUP", "All three or none!", "3X", f, 3, 32, 0, 5, 130);
+                if (world == PassengerTheme.Underwater) AddNewWorldRiders(f);
             }
         }
 
-        // Basic riders only: their special abilities can be designed later.
+        // World passengers, plus one rival trickster per newer world. A trickster's
+        // happy delivery hits the other elevator in 1v1 (ElevatorManager.Rivalry.cs):
+        // Inky inks it, Pip pickpockets points, Cosmo drops a star on it.
         void AddNewWorldRiders(int floor)
         {
             PassengerTheme world = PassengerData.ThemeAtFloor(floor);
-            if (world == PassengerTheme.Forest)
+            int band = floor - floor / FloorsPerDimension * FloorsPerDimension;
+            if (world == PassengerTheme.Underwater)
+            {
+                // Alternate with the Grandma floors so each landing stays readable.
+                if (band % 2 == 1) AddNewWorldRider("Inky", "OCTOPUS", floor, 2);
+            }
+            else if (world == PassengerTheme.Forest)
             {
                 AddNewWorldRider("Fairy", "FAIRY", floor, 0);
                 AddNewWorldRider("Goblin", "GOBLIN", floor, 1);
                 AddNewWorldRider("Mushroom", "MUSHROOM", floor, 2);
+                AddNewWorldRider("Pip", "THIEF", floor, 3);
             }
             else if (world == PassengerTheme.Space)
             {
                 AddNewWorldRider("Astronaut", "ASTRONAUT", floor, 3);
                 AddNewWorldRider("Alien", "ALIEN", floor, 4);
+                AddNewWorldRider("Cosmo", "COMET", floor, 5);
             }
         }
 
         void AddNewWorldRider(string name, string kind, int floor, int color)
         {
             if (Riders.Exists(rider => rider.Origin == floor && rider.Kind == kind)) return;
-            Add(name, kind, "Take me to my floor.", "", floor, 1, 60f, 0f, color, 0);
+            // request, badge, patience, bonus
+            var (request, badge, patience, bonus) = kind switch
+            {
+                "FAIRY" => ("Follow the fireflies!", "GLOW", 62f, 80),
+                "GOBLIN" => ("Shortcut! Hehehe.", "CUT", 55f, 70),
+                "MUSHROOM" => ("Gently... I'm full of spores.", "SPORE", 70f, 60),
+                "ASTRONAUT" => ("Tether locked. Nothing knocks us loose!", "ANCHOR", 65f, 90),
+                "ALIEN" => ("Beam me to my floor!", "UFO", 60f, 90),
+                "OCTOPUS" => ("Let's ink the other elevator!", "INK", 55f, 60),
+                "THIEF" => ("Shh... I'll pick their pocket.", "STEAL", 50f, 40),
+                "COMET" => ("Watch me bonk the rival!", "STAR", 55f, 60),
+                _ => ("Take me to my floor.", "", 60f, 0)
+            };
+            Add(name, kind, request, badge, floor, 1, patience, 0f, color, bonus);
         }
 
         // Store a passenger with fresh patience.

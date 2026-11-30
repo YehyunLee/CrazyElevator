@@ -95,7 +95,7 @@ namespace CrazyElevator.Managers
         Color hazardFlashColor;
         float WorldHazardSpeedMultiplier => (worldScanTime > 0f ? .18f : worldSyrupTime > 0f ? .42f
             : worldVineTime > 0f ? .72f : 1f)
-            * (forestScoutBoostTime > 0f ? 1.18f : 1f);
+            * (forestScoutBoostTime > 0f ? 1.18f : 1f) * RivalrySpeedMultiplier;
 
         public bool HasBouncer => round != null && round.HasOnboardFeature(PassengerFeature.StrongCollision);
 
@@ -128,6 +128,7 @@ namespace CrazyElevator.Managers
             worldSyrupTime = Mathf.Max(0f, worldSyrupTime - dt);
             worldVineTime = Mathf.Max(0f, worldVineTime - dt);
             forestScoutBoostTime = Mathf.Max(0f, forestScoutBoostTime - dt);
+            TickRivalry(dt);
             worldForcedRailTime = Mathf.Max(0f, worldForcedRailTime - dt);
             worldImpactVisualTime = Mathf.Max(0f, worldImpactVisualTime - dt);
             hazardFlashTime = Mathf.Max(0f, hazardFlashTime - dt);

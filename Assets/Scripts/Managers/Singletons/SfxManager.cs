@@ -97,11 +97,41 @@ namespace CrazyElevator.Managers
             if (boing != null) Destroy(boing);
             if (pop != null) Destroy(pop);
             if (boostWhoosh != null) Destroy(boostWhoosh);
+            if (splat != null) Destroy(splat);
+            if (starBonk != null) Destroy(starBonk);
             foreach (AudioClip coin in comboCoins) if (coin != null) Destroy(coin);
         }
 
         // ---------- Game feel ----------
         // Small, cute, generated cues. Each is created once on first use.
+
+        AudioClip splat, starBonk;
+
+        // Wet ink splat for Inky's trick.
+        internal void PlaySplat(float volume)
+        {
+            splat ??= Synth("Juice ink splat", .38f, (t, p) =>
+            {
+                float body = Mathf.Sin(p(150f - 90f * t)) * Mathf.Exp(-t * 16f) * .55f;
+                float wet = Noise(t) * Mathf.Exp(-t * 11f) * .45f * (.6f + .4f * Mathf.Sin(t * 260f));
+                return body + wet;
+            });
+            PlaySfx(splat, volume);
+        }
+
+        // Falling whistle, then a cartoon bonk, for Cosmo's star.
+        internal void PlayStarBonk(float volume)
+        {
+            starBonk ??= Synth("Juice star bonk", .62f, (t, p) =>
+            {
+                if (t < .3f)
+                    return Mathf.Sin(p(1800f - 3200f * t)) * .28f * (t / .3f);
+                float k = t - .3f;
+                return (Mathf.Sin(p(520f + 260f * Mathf.Exp(-k * 30f))) * .5f
+                    + Mathf.Sin(p(520f) * 2.76f) * .14f) * Mathf.Exp(-k * 9f);
+            });
+            PlaySfx(starBonk, volume);
+        }
 
         // Rubbery landing when the car docks.
         internal void PlayBoing(float volume)
@@ -258,6 +288,9 @@ namespace CrazyElevator.Managers
                 "MUSHROOM" => mushroom,
                 "ASTRONAUT" => astronaut,
                 "ALIEN" => alien,
+                "OCTOPUS" => diver,
+                "THIEF" => goblin,
+                "COMET" => astronaut,
                 _ => null
             };
             PlaySfx(clip, volume);

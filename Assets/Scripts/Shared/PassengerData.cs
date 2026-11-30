@@ -27,7 +27,11 @@ namespace CrazyElevator.Shared
         ForestShortcut = 1 << 14,
         ForestSporeGuard = 1 << 15,
         GravityAnchor = 1 << 16,
-        UfoLink = 1 << 17
+        UfoLink = 1 << 17,
+        // Rival tricks: a happy delivery hits the other elevator in 1v1.
+        InkSplat = 1 << 18,
+        Pickpocket = 1 << 19,
+        StarStrike = 1 << 20
     }
 }
 
