@@ -565,7 +565,7 @@ namespace CrazyElevator.Managers
             worldEventPassengerMoveStart = round.Elapsed;
             worldEventPassengerMoved = true;
             ShowActionFeedback("UFO BEAM · F" + ElevatorRound.FloorNumber(worldEventPassengerNewFloor), true);
-            Play(chime);
+            SfxManager.Instance?.PlayUfo();
         }
 
         void AnimateCurrentBubble(string name, float height, float time)
@@ -630,7 +630,7 @@ namespace CrazyElevator.Managers
                 ShowRailHazardImpact(sceneView.forestVineSweep, "Vines", .48f);
                 worldImpactVisualTime = worldVineTime;
                 ShowActionFeedback("CAUGHT BY VINES!", false);
-                Play(buzz);
+                if (!IsNpc) SfxManager.Instance?.PlayVines();
                 return;
             }
 
@@ -766,9 +766,13 @@ namespace CrazyElevator.Managers
                     forestScoutBoostTime = 2.5f;
                     ShowPassengerAbility("FIREFLIES!", exteriorCar.position + Vector3.up * 3f);
                     ShowActionFeedback("FIREFLIES · SPEED UP!", true);
+                    if (!IsNpc) SfxManager.Instance?.PlayFairyShine();
                 }
-                else ShowActionFeedback("DODGED!", true);
-                Play(chime);
+                else
+                {
+                    ShowActionFeedback("DODGED!", true);
+                    Play(chime);
+                }
             }
         }
 

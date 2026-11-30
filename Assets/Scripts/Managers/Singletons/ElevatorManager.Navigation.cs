@@ -99,7 +99,7 @@ namespace CrazyElevator.Managers
                         backdrop.gameObject.SetActive(round.ActiveDimension == 3);
                     else if (backdrop.name == "Space Backdrop")
                         backdrop.gameObject.SetActive(round.ActiveDimension == 4);
-                    if (backdrop.gameObject.activeSelf) GradeShaftScenery(backdrop, sky, 0f);
+                    if (backdrop.gameObject.activeSelf) GradeShaftScenery(backdrop, sky, .10f);
                 }
 
             Transform rails = world.Find("Floor Rails");
@@ -277,8 +277,8 @@ namespace CrazyElevator.Managers
 
         static void StyleFloorRail(Transform rail, Color accent)
         {
-            StyleRailPart(rail.Find("Rail"), accent, .38f);
-            StyleRailPart(rail.Find("Girder"), Color.Lerp(MapSteel, accent, .36f), .65f);
+            StyleRailPart(rail.Find("Rail"), accent, .48f);
+            StyleRailPart(rail.Find("Girder"), Color.Lerp(MapSteel, accent, .28f), .82f);
             StyleRailPart(rail.Find("Stop left"), accent);
             StyleRailPart(rail.Find("Stop right"), accent);
         }
@@ -321,8 +321,8 @@ namespace CrazyElevator.Managers
                 line.enabled = true;
                 line.useWorldSpace = false;
                 line.positionCount = pointCount;
-                line.startWidth = line.endWidth = railIndex == 1 ? .28f : .13f;
-                line.startColor = line.endColor = railIndex == 1 ? main : trim;
+                line.startWidth = line.endWidth = railIndex == 1 ? .34f : .17f;
+                line.startColor = line.endColor = railIndex == 1 ? main : Color.Lerp(MapSteel, trim, .62f);
 
                 float railOffset = railIndex == 0 ? -1.5f : railIndex == 2 ? 1.5f : 0f;
                 float depth = railIndex == 1 ? .9f : 0f;
@@ -573,19 +573,6 @@ namespace CrazyElevator.Managers
             return -1;
         }
 
-        // A side stop is only used when its floor rail reaches it without crossing a teleport gate.
-        static bool StopReachable(int floor, int stop)
-        {
-            if (stop == CenterStop) return true;
-            int roundNumber = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
-            if (!TeleportersEnabledInRound(roundNumber)) return true;
-            float low = Mathf.Min(ElevatorMatchType.ShaftCenterX, StopWorldX(stop)) - 1f;
-            float high = Mathf.Max(ElevatorMatchType.ShaftCenterX, StopWorldX(stop)) + 1f;
-            foreach (TeleportGate gate in TeleportGates)
-                if (gate.Floor == floor && gate.X >= low && gate.X <= high) return false;
-            return true;
-        }
-
         public static string StopTag(int floor, int stop)
         {
             floor = ElevatorRound.FloorNumber(floor);
@@ -627,25 +614,32 @@ namespace CrazyElevator.Managers
         }
 
         // Reaching an onboard rider's floor and stop docks there by itself; the doors then open as usual.
-        // The tutorial keeps the manual stop so its STOP card still teaches the button.
-        [SerializeField, Tooltip("Dock automatically on reaching an onboard rider's floor and stop.")]
+        [SerializeField, Tooltip("Dock automatically when a waiting passenger or onboard destination is reached.")]
         bool autoStopAtDestinations = true;
 
         bool AutoStopAtDestination()
         {
-            if (!autoStopAtDestinations || phase != Phase.Moving || MenuManager.TutorialActive
-                || worldForcedRailTime > 0f) return false;
+            if (!autoStopAtDestinations || phase != Phase.Moving || worldForcedRailTime > 0f) return false;
             int floor = NearbyFloor;
             if (Mathf.Abs(travelFloor - floor) > stopWindow) return false;
             int stop = StopOnTrack(RouteLateralX);
             if (stop < 0 || floor == round.Floor && stop == round.Stop) return false;
+            if (MenuManager.TutorialActive && !MenuManager.TutorialCanAutoStopAt(this, floor, stop))
+                return false;
             foreach (Rider rider in round.Riders)
-                if (round.Owns(rider) && !exiting.ContainsKey(rider)
-                    && rider.Destination == floor && rider.DestinationStop == stop)
+            {
+                bool dropOff = round.Owns(rider) && !exiting.ContainsKey(rider)
+                    && rider.Destination == floor && rider.DestinationStop == stop;
+                // IsOffered also requires the elevator's current discrete floor,
+                // so it is false while travelling toward this rider's landing.
+                bool pickup = !rider.Boarded && round.IsQueuedAtStop(rider)
+                    && rider.Origin == floor && rider.OriginStop == stop && HasBoardingSpace(rider);
+                if (dropOff || pickup)
                 {
                     RequestFloorStop();
                     return phase == Phase.Docking;
                 }
+            }
             return false;
         }
 
@@ -897,7 +891,7 @@ namespace CrazyElevator.Managers
         Vector3 WaitingCabinOrigin(Rider rider)
         {
             float x = StopWorldX(rider.OriginStop);
-            if (rider.OriginStop == CenterStop && rider.PickupDoor == BoardingDoor.Front)
+            if (rider.OriginStop == CenterStop)
             {
                 // The space between shafts is not a doorway. Use the actual
                 // shaft fronts, with a fixed lane for each captured queue slot.
@@ -908,28 +902,18 @@ namespace CrazyElevator.Managers
             return PhysicalCabinOrigin(x, rider.Origin);
         }
 
-        // Centre landings serve two shafts. Keep side queues beyond the outer
-        // cabin edges rather than standing inside either parked elevator.
         Vector3 WaitingWorldPosition(Rider rider)
-        {
-            Vector3 position = WaitingQueuePosition(rider);
-            if (rider.OriginStop == CenterStop && rider.PickupDoor != BoardingDoor.Front)
-            {
-                float halfSpan = Match != null ? Match.shaftSpacing * .5f : SoloShaftOffset;
-                position += BoardingDoorOutward(rider.PickupDoor) * (halfSpan / PhysicalCabinScale);
-            }
-            return WaitingCabinOrigin(rider) + PhysicalCabinRotation * (position * PhysicalCabinScale);
-        }
+            => WaitingCabinOrigin(rider) + PhysicalCabinRotation * (WaitingQueuePosition(rider) * PhysicalCabinScale);
 
         void PlaceWaitingPassenger(Rider rider, CrowdFigure figure)
         {
             float wave = Mathf.Sin(figure.Clock * IdleBobSpeed + IdleBobPhase(rider));
             figure.Root.localPosition = WaitingWorldPosition(rider)
                 + Vector3.up * (IdleBobHeight * wave * wave * PhysicalCabinScale);
-            float facing = rider.PickupDoor == BoardingDoor.Left ? 90f
-                : rider.PickupDoor == BoardingDoor.Right ? -90f : 180f;
-            figure.Root.localRotation = PhysicalCabinRotation * Quaternion.Euler(0f, facing, wave * IdleWaddleDegrees);
-            float passengerScale = DisplayBuildingView ? ShaftPassengerVisualScale : PassengerVisualScale;
+            figure.Root.localRotation = PhysicalCabinRotation * Quaternion.Euler(0f, 180f, wave * IdleWaddleDegrees);
+            float passengerScale = PassengerVisualScale;
+            if (DisplayBuildingView)
+                passengerScale = UsesShaftOverview ? OverviewPassengerVisualScale : ShaftPassengerVisualScale;
             figure.Root.localScale = Vector3.one * (PhysicalCabinScale * passengerScale);
             PassengerView view = figure.Root.GetComponent<PassengerView>();
             if (view.destination != null)
@@ -1061,13 +1045,12 @@ namespace CrazyElevator.Managers
             {
                 int targetDirection = npcTargetFloor > travelFloor ? 1 : -1;
                 if (targetDirection != travelDirection)
-                {
                     travelDirection = targetDirection;
-                    travelVelocity = targetDirection * Mathf.Abs(travelVelocity);
-                }
             }
+            // Match the player's normal cruise by default. The CPU only boosts
+            // on longer vertical runs, instead of accelerating continuously.
             boostAxis = travelDirection;
-            boostHeld = true;
+            boostHeld = Mathf.Abs(npcTargetFloor - travelFloor) > 1.5f;
             bool onTargetTrack = npcTargetStop == CenterStop
                 ? OnMainShaft(RouteLateralX) : Mathf.Abs(RouteLateralX - targetX) <= StopReach;
             if (onTargetTrack)

@@ -105,7 +105,9 @@ namespace CrazyElevator.Shared
         public const int MissedStopPenalty = 35;
         public const int WaitingTimeoutPenalty = 20;
         public const int PracticePassengersPerSeat = 2;
-        public const int DuelPickupLimit = 2;
+        // One visible rider at a time makes each shared pickup a race instead
+        // of turning every floor into a simultaneous shopping list.
+        public const int DuelPickupLimit = 1;
         public const float Duration = 90f;
         // Seconds into the shift when candy (1) and underwater (2) open.
         static readonly float[] DimensionUnlockSeconds = { 0f, 40f, 110f, 150f, 190f };
@@ -409,20 +411,10 @@ namespace CrazyElevator.Shared
                 if (revealedQueues.ContainsKey(key) || rider.Resolved || rider.Boarded
                     || rider.SpawnDelay > 0 || !IsPassengerTypeUnlocked(rider)) continue;
                 queues.TryGetValue(key, out int slot);
-                rider.PickupDoor = QueueDoor(rider.Origin, rider.OriginStop, slot);
+                rider.PickupDoor = BoardingDoor.Front;
                 rider.PickupQueueSlot = slot;
                 queues[key] = slot + 1;
             }
-        }
-
-        // Even the first small group has someone at the front. Alternate the
-        // next side between landings; larger groups use all three entrances.
-        static BoardingDoor QueueDoor(int floor, int stop, int slot)
-        {
-            int entrance = slot % 3;
-            if (entrance == 0) return BoardingDoor.Front;
-            bool leftFirst = (floor + stop) % 2 == 0;
-            return (entrance == 1) == leftFirst ? BoardingDoor.Left : BoardingDoor.Right;
         }
 
         public bool WaitsHere(Rider p) => p != null && !p.Boarded && !p.Resolved
@@ -580,9 +572,8 @@ namespace CrazyElevator.Shared
             for (int i = 0; i < count; i++)
             {
                 Rider rider = candidates[(rotation + i) % candidates.Count];
-                // Capture doors together with the visible roster. Hidden or
-                // locked riders must not consume the front entrance's place.
-                rider.PickupDoor = QueueDoor(floor, stop, queue.Count);
+                // Capture the front queue order with the visible roster.
+                rider.PickupDoor = BoardingDoor.Front;
                 if (readyImmediately) rider.Arrival = 0f;
                 rider.PickupQueueSlot = queue.Count;
                 queue.Add(rider);
@@ -633,8 +624,10 @@ namespace CrazyElevator.Shared
         bool HasRoomForRelocatedPassenger(int floor, int stop)
         {
             if (!StopIsOpen(floor, stop)) return false;
+            // The UFO can move a rider to another stop on an occupied floor.
+            // Regular offers still spread out to one pickup per floor.
             if (duelPickups != null) return !duelPickups.Exists(rider => !rider.Boarded
-                && !rider.Resolved && rider.Origin == floor);
+                && !rider.Resolved && rider.Origin == floor && rider.OriginStop == stop);
             int key = floor * Stops + stop;
             if (!revealedQueues.TryGetValue(key, out HashSet<Rider> queue))
                 return QueueCandidatesAt(floor, stop).Count < OfferLimitAt(floor);
@@ -675,7 +668,7 @@ namespace CrazyElevator.Shared
             int slot = 0;
             while (occupiedSlots.Contains(slot)) slot++;
             rider.PickupQueueSlot = slot;
-            rider.PickupDoor = QueueDoor(newFloor, targetStop, rider.PickupQueueSlot);
+            rider.PickupDoor = BoardingDoor.Front;
             return true;
         }
 

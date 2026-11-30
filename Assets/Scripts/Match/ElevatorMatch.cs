@@ -15,7 +15,7 @@ namespace CrazyElevator.Match
         // The authored solo shaft sits at the centre of the exterior building.
         public const float ShaftCenterX = 9f;
         public Game player;
-        [Min(3f)] public float shaftSpacing = 4f;
+        [Min(3f)] public float shaftSpacing = 6.8f;
         [Header("Two-track collisions")]
         [Range(.15f, .8f)] public float trackSwitchSeconds = .32f;
         [FormerlySerializedAs("verticalBlockDistance")]
@@ -34,7 +34,7 @@ namespace CrazyElevator.Match
         bool humanRival;
         bool humanPlayer;
         public bool SplitScreen => humanPlayer && humanRival;
-        bool HasCompetitiveOpponent => SplitScreen || Rival != null && Rival.IsNpc;
+        internal bool HasCompetitiveOpponent => SplitScreen || Rival != null && Rival.IsNpc;
         public bool IsVisibleSeat(int seat) => SplitScreen
             || seat == (humanPlayer || !humanRival ? 0 : 1);
         public bool Finished => Running && player != null && Rival != null
@@ -55,7 +55,7 @@ namespace CrazyElevator.Match
         bool bouncerCollision;
         const int BumpRewardPoints = 50;
         const int ContestedDeliveryBonus = 30;
-        const float PickupRefillSeconds = 1.25f;
+        const float PickupRefillSeconds = 4f;
         float pickupRefillTime;
         int lastPickupFloor;
         const float DisplacedPickupSeconds = 6f;
@@ -100,6 +100,8 @@ namespace CrazyElevator.Match
         bool roundUnlockRevealStage;
         int dimensionRevealIndex = -1;
         float dimensionRevealTime;
+        int lastRouletteStep = -1;
+        float rouletteAudioSeconds;
         readonly List<int> dimensionRoulette = new List<int>();
         readonly Texture2D[] rouletteArt = new Texture2D[5];
         static readonly string[] RouletteArtNames = { "office", "candy", "underwater", "forest", "space" };
@@ -208,8 +210,33 @@ namespace CrazyElevator.Match
                 if (part != null) part.sharedMaterial = material;
         }
 
+        // Hit-stop: a few frames of near-freeze sell the weight of a collision.
+        const float HitStopTimeScale = .06f;
+        float hitStopUntil;
+        bool hitStopActive;
+
+        void BeginHitStop(float seconds)
+        {
+            if (MenuManager.TutorialActive || Paused || MenuManager.IsOpen) return;
+            if (!hitStopActive && !Mathf.Approximately(Time.timeScale, 1f)) return;
+            hitStopActive = true;
+            hitStopUntil = Mathf.Max(hitStopUntil, Time.unscaledTime + seconds);
+            Time.timeScale = HitStopTimeScale;
+        }
+
+        void EndHitStop()
+        {
+            if (!hitStopActive) return;
+            hitStopActive = false;
+            if (Mathf.Approximately(Time.timeScale, HitStopTimeScale)) Time.timeScale = 1f;
+        }
+
+        void OnDisable() => EndHitStop();
+
         void Update()
         {
+            if (hitStopActive && (Time.unscaledTime >= hitStopUntil || Paused || MenuManager.IsOpen))
+                EndHitStop();
             if (!enabled || player == null) return;
             if (Paused || MenuManager.IsOpen) return;
             float dt = Time.unscaledDeltaTime;
@@ -244,15 +271,29 @@ namespace CrazyElevator.Match
                     || playerWasSwitching || rivalWasSwitching)
                 && carsOverlap)
             {
-                trackPosition[0] = playerTrackBefore;
-                trackPosition[1] = rivalTrackBefore;
-                // A failed lane change must return to the track it came from.
-                // With two tracks that is the opposite of the requested target;
-                // using the current interpolation point would choose the wrong
-                // track when the cars meet just past the midpoint.
-                if (playerWasSwitching) targetTrack[0] = targetTrack[0] == 0 ? 1 : 0;
-                if (rivalWasSwitching) targetTrack[1] = targetTrack[1] == 0 ? 1 : 0;
-                TriggerCollision(player, Rival);
+                bool laneSwitching = playerWasSwitching || rivalWasSwitching;
+                bool switchesSeparateCars = laneSwitching && LaneSwitchesSeparateCars();
+                if (laneSwitching && !switchesSeparateCars
+                    && player.OnMainVerticalTrack && Rival.OnMainVerticalTrack)
+                {
+                    // Two cars can be forced onto the same track by a bump.
+                    // If both request the same lane, restore opposite lanes
+                    // according to their current left/right order so they can
+                    // peel apart instead of toggling their targets forever.
+                    bool playerIsLeft = player.RouteLateralX <= Rival.RouteLateralX;
+                    targetTrack[0] = playerIsLeft ? 0 : 1;
+                    targetTrack[1] = playerIsLeft ? 1 : 0;
+                    switchesSeparateCars = true;
+                }
+
+                if (!switchesSeparateCars)
+                {
+                    trackPosition[0] = playerTrackBefore;
+                    trackPosition[1] = rivalTrackBefore;
+                    // Keep the requested destinations. Reversing them on each
+                    // overlapping frame made a blocked switch oscillate forever.
+                    TriggerCollision(player, Rival);
+                }
             }
 
             if (Finished && resultRevealStartedAt < 0f)
@@ -374,8 +415,6 @@ namespace CrazyElevator.Match
             candyCooldown[0] = candyCooldown[1] = 5f;
             contestMessageTimes[0] = contestMessageTimes[1] = 0f;
             player.ResetSharedHazardEvent();
-            player.GetComponent<NpcElevator>()?.ResetDecisions();
-            Rival.GetComponent<NpcElevator>()?.ResetDecisions();
             Running = true;
             Paused = false;
             if (!practice) BeginRoundIntroduction();
@@ -539,6 +578,8 @@ namespace CrazyElevator.Match
                     if (session.IsDimensionEnabled(dimension)) dimensionRoulette.Add(dimension);
             if (dimensionRoulette.Count == 0) dimensionRoulette.Add(dimensionRevealIndex);
             ShuffleDimensionRoulette();
+            lastRouletteStep = -1;
+            rouletteAudioSeconds = 0f;
             dimensionRoulette.Remove(dimensionRevealIndex);
             dimensionRoulette.Add(dimensionRevealIndex);
             dimensionRevealTime = 0f;
@@ -553,6 +594,19 @@ namespace CrazyElevator.Match
         {
             if (Paused || MenuManager.IsOpen) return;
             dimensionRevealTime += Mathf.Max(0f, dt);
+            if (!roundUnlockRevealStage)
+            {
+                if (lastRouletteStep < 0 && dimensionRoulette.Count > 1)
+                    rouletteAudioSeconds = SfxManager.Instance?.StartRouletteSound() ?? 0f;
+                int step = DimensionRouletteStep(dimensionRevealTime);
+                if (step != lastRouletteStep)
+                {
+                    lastRouletteStep = step;
+                    if (dimensionRevealTime >= DimensionSpinTime) SfxManager.Instance?.PlayWorldSelected();
+                    else if (dimensionRoulette.Count > 1 && rouletteAudioSeconds <= 0f)
+                        SfxManager.Instance?.PlayWorldSelectionTick();
+                }
+            }
             float confirmAfter = roundUnlockRevealStage ? Game.DimensionRevealConfirmDelay
                 : DimensionRouletteSeconds + Game.DimensionRevealConfirmDelay;
             if (dimensionRevealTime < confirmAfter
@@ -580,7 +634,18 @@ namespace CrazyElevator.Match
             }
         }
 
-        const float DimensionRouletteSeconds = 3.6f;
+        const float DimensionRouletteSeconds = 2.8f;
+        float DimensionSpinTime => rouletteAudioSeconds > 0f
+            ? Mathf.Clamp(rouletteAudioSeconds, 1.5f, 2.25f) : 2.05f;
+
+        int DimensionRouletteStep(float elapsed)
+        {
+            int steps = dimensionRoulette.Count * 3;
+            if (elapsed >= DimensionSpinTime || steps == 0) return steps;
+            float progress = Mathf.Clamp01(elapsed / DimensionSpinTime);
+            float eased = 1f - Mathf.Pow(1f - progress, 2.3f);
+            return Mathf.Min(steps - 2, Mathf.FloorToInt(eased * steps));
+        }
 
         void ShuffleDimensionRoulette()
         {
@@ -605,26 +670,25 @@ namespace CrazyElevator.Match
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = Color.white;
 
-            const float spinDuration = 2.9f;
-            int shownDimension = dimensionRevealIndex;
-            bool spinning = elapsed < spinDuration;
-            if (spinning)
-            {
-                float progress = Mathf.Clamp01(elapsed / (spinDuration - .2f));
-                float totalSteps = dimensionRoulette.Count * 3f - 1f;
-                float easedStops = (1f - Mathf.Pow(1f - progress, 3f)) * totalSteps;
-                int index = Mathf.FloorToInt(easedStops) % dimensionRoulette.Count;
-                shownDimension = dimensionRoulette[index];
-            }
+            bool spinning = elapsed < DimensionSpinTime;
+            int shownDimension = spinning
+                ? dimensionRoulette[DimensionRouletteStep(elapsed) % dimensionRoulette.Count]
+                : dimensionRevealIndex;
 
             float scale = MatchHudScale;
             float width = Mathf.Min(Screen.width * .62f, 520f * scale);
             float height = Mathf.Min(Screen.height * .7f, 320f * scale);
+            float lockAge = Mathf.Max(0f, elapsed - DimensionSpinTime);
+            float lockPulse = spinning ? 0f : Mathf.Sin(Mathf.Clamp01(lockAge / .28f) * Mathf.PI);
+            float pop = 1f + .035f * lockPulse;
+            width *= pop;
+            height *= pop;
             var plate = new Rect((Screen.width - width) * .5f,
                 (Screen.height - height) * .5f, width, height);
             Color previousGuiColour = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, fade);
-            MenuPresentation.HudPlate(plate, spinning ? MenuPresentation.Brass : MenuPresentation.Teal);
+            MenuPresentation.HudPlate(plate, spinning ? MenuPresentation.Brass
+                : Color.Lerp(MenuPresentation.Teal, MenuPresentation.Paper, lockPulse * .65f));
             DrawHudLabel(new Rect(plate.x + 8f * scale, plate.y + 3f * scale,
                     plate.width - 16f * scale, 22f * scale),
                 "ROUND " + (GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1)
@@ -705,6 +769,17 @@ namespace CrazyElevator.Match
         {
             int seat = SeatOf(actor);
             return ShaftX(0) + Mathf.SmoothStep(0f, 1f, trackPosition[seat]) * shaftSpacing;
+        }
+
+        bool LaneSwitchesSeparateCars()
+        {
+            float currentDelta = Rival.RouteLateralX - player.RouteLateralX;
+            float targetPlayerX = ShaftX(0) + targetTrack[0] * shaftSpacing;
+            float targetRivalX = ShaftX(0) + targetTrack[1] * shaftSpacing;
+            float targetDelta = targetRivalX - targetPlayerX;
+            if (Mathf.Abs(currentDelta) <= .05f) return Mathf.Abs(targetDelta) > .05f;
+            return Mathf.Sign(currentDelta) == Mathf.Sign(targetDelta)
+                && Mathf.Abs(targetDelta) > Mathf.Abs(currentDelta) + .05f;
         }
 
         public float ShaftX(Game actor)
@@ -864,6 +939,26 @@ namespace CrazyElevator.Match
             if (!approaching) return candidate;
 
             float contactDistance = VerticalContactDistance(first: actor, second: other);
+            float beforeGap = Mathf.Abs(otherFloor - before);
+            // If the cars are already touching, let an elevator moving away
+            // create separation. Treating a shared starting position as a
+            // head-on impact kept both cars pinned against each other.
+            if (beforeGap <= contactDistance
+                && Mathf.Abs(otherFloor - candidate) > beforeGap + .0001f)
+                return candidate;
+
+            // Cars travelling in the same direction form a short queue. Hold
+            // the trailing car without bouncing either one; it can resume as
+            // soon as the leader opens a car-length gap.
+            float gapAhead = (otherFloor - before) * direction;
+            if (beforeGap <= contactDistance && gapAhead > 0f
+                && Mathf.Abs(other.TravelVelocity) > .05f
+                && Mathf.Sign(other.TravelVelocity) == direction)
+            {
+                velocity = 0f;
+                return before;
+            }
+
             float boundary = otherFloor - direction * contactDistance;
             bool blocked = direction > 0 ? candidate >= boundary : candidate <= boundary;
             if (!blocked) return candidate;
@@ -1016,6 +1111,12 @@ namespace CrazyElevator.Match
                 }
             }
             SfxManager.Instance?.PlaySfx(collisionClip, 1f);
+            SfxManager.Instance?.PlayCrashLayer();
+            // Squash both cars, puff dust, and freeze for a beat (harder for the Bouncer).
+            float impactStrength = Mathf.Clamp(.55f + closingSpeed * .35f, .55f, 1.3f) * (bouncerCollision ? 1.35f : 1f);
+            first?.JuiceCollision(impactStrength);
+            second?.JuiceCollision(impactStrength);
+            if (!practicePair) BeginHitStop(bouncerCollision ? .13f : .075f);
             if (bouncerCollision)
             {
                 first?.PulseMatchImpact(true);
@@ -1166,6 +1267,7 @@ namespace CrazyElevator.Match
 
         void OnDestroy()
         {
+            EndHitStop();
             foreach (var rail in soloRails)
                 if (rail != null) rail.gameObject.SetActive(true);
             if (collisionClip != null) Destroy(collisionClip);
@@ -1429,8 +1531,11 @@ namespace CrazyElevator.Match
             return new Rect(x, top, width, height);
         }
 
-        Rect SharedScoreboardRect => SharedHudRect(ScoreboardWidth, 8f, 70f);
-        Rect SharedRoundStatusRect => SharedHudRect(ScoreboardWidth, 84f, 26f);
+        Rect SharedScoreboardRect => SharedShaftView
+            ? SharedHudRect(ScoreboardWidth, 7f, 48f) : SharedHudRect(ScoreboardWidth, 8f, 70f);
+        Rect SharedRoundStatusRect => SharedShaftView
+            ? SharedHudRect(ScoreboardWidth, 59f, 22f) : SharedHudRect(ScoreboardWidth, 84f, 26f);
+        internal float SharedShaftHudBottom => SharedRoundStatusRect.yMax;
 
         Rect SeatInfoRect(int seat)
         {
@@ -1454,7 +1559,7 @@ namespace CrazyElevator.Match
             if (actor == null) return;
             Rect view = ShaftViewRect(seat);
             Vector2 anchor = SharedScoreTile(SharedScoreboardRect, seat).center - view.position;
-            anchor.y += 11f * MatchHudScale;
+            anchor.y += (SharedShaftView ? 7f : 11f) * MatchHudScale;
             Matrix4x4 previousMatrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Translate(new Vector3(view.x, view.y, 0f));
             actor.DrawScoreFlights(view.width, view.height, anchor);
@@ -1492,26 +1597,42 @@ namespace CrazyElevator.Match
             Camera camera = player.ShaftCamera;
             Rect view = ShaftViewRect(0);
             float scale = MatchHudScale;
+            player.DrawWarpFeedback(camera, view);
+            Rival.DrawWarpFeedback(camera, view);
+            DrawCollisionFeedback(view, camera);
             for (int floor = player.ActiveMinFloor; floor <= player.ActiveMaxFloor; floor++)
             {
+                // The action zoom can crop the building's left edge: pin floor
+                // tags to the screen edge so every visible floor stays labelled.
                 Vector3 anchor = player.MapPoint(ShaftCenterX - Game.GroundTrackSpan - 3f, floor);
-                if (TryProjectMapPoint(camera, view, anchor, out Vector2 position))
+                Vector3 projected = camera.WorldToScreenPoint(anchor);
+                Vector2 position = GuiPoint(projected);
+                float edge = view.xMin + 26f * scale;
+                position.x = Mathf.Max(position.x, edge);
+                if (projected.z > 0f && position.y > SharedShaftHudBottom + 14f * scale
+                    && position.y < view.yMax - 12f * scale)
                     DrawMapTag(position, 38f, 25f, "F" + ElevatorRound.FloorNumber(floor), MenuPresentation.Paper);
             }
 
             foreach (SharedRider rider in player.MatchRound.DuelPickups)
             {
                 if (rider.Boarded || rider.Resolved
-                    || !player.TryGetWaitingPassengerWorldPosition(rider, out Vector3 worldPosition)
-                    || !TryProjectMapPoint(camera, view, worldPosition + Vector3.up * 2.4f, out Vector2 position))
+                    || !player.TryGetWaitingPassengerWorldPosition(rider, out Vector3 worldPosition))
                     continue;
+                if (!TryProjectMapPoint(camera, view, worldPosition + Vector3.up * 2.35f, out Vector2 position))
+                {
+                    // Zoomed in: point at the shared pickup from the screen edge.
+                    player.DrawSharedEdgePointer(view, worldPosition + Vector3.up * 2.35f,
+                        (rider.IsVip ? "VIP F" : "PICKUP F") + ElevatorRound.FloorNumber(rider.Origin), rider.IsVip);
+                    continue;
+                }
                 float wave = Mathf.Repeat(Time.unscaledTime * .9f, 1f);
-                DrawRivalPulse(position, Vector2.one * ((12f + wave * 16f) * scale),
-                    MenuPresentation.Brass, .75f * (1f - wave), 2f * scale);
-                MenuPresentation.Paint(new Rect(position.x - 1f * scale, position.y - 15f * scale,
-                    2f * scale, 15f * scale), MenuPresentation.Brass);
-                DrawMapTag(position - new Vector2(0f, 25f * scale),
-                    72f, 21f, rider.IsVip ? "VIP" : "PICKUP", MenuPresentation.Brass);
+                float size = (24f + wave * 22f) * scale;
+                DrawRivalPulse(position, Vector2.one * size, MenuPresentation.Brass, .75f * (1f - wave), 2f * scale);
+                float minimumY = SharedShaftHudBottom + 12f * scale;
+                float tagY = Mathf.Max(position.y - 23f * scale, minimumY);
+                DrawMapTag(new Vector2(position.x, tagY),
+                    rider.IsVip ? 42f : 64f, 19f, rider.IsVip ? "VIP" : "PICKUP", MenuPresentation.Brass);
             }
 
             SharedRider firstDrop = player.NearestDelivery();
@@ -1544,8 +1665,13 @@ namespace CrazyElevator.Match
 
         void DrawMapDropoff(Camera camera, Rect view, SharedRider rider, int seat, bool sharedDrop)
         {
-            if (rider == null || !TryProjectMapPoint(camera, view, player.MapLanding(rider), out Vector2 position))
+            if (rider == null) return;
+            if (!TryProjectMapPoint(camera, view, player.MapLanding(rider), out Vector2 position))
+            {
+                player.DrawSharedEdgePointer(view, player.MapLanding(rider) + Vector3.up * 1.6f,
+                    "P" + (seat + 1) + " DROP F" + ElevatorRound.FloorNumber(rider.Destination), rider.IsVip);
                 return;
+            }
             float scale = MatchHudScale;
             float offset = sharedDrop ? (seat == 0 ? -37f : 37f) : 0f;
             DrawMapTag(position + new Vector2(offset, 17f) * scale,
@@ -1606,7 +1732,7 @@ namespace CrazyElevator.Match
                 label.normal.textColor = contestMessageTimes[seat] > 0f ? Gold : Coral;
                 GUI.Label(message, contestMessageTimes[seat] > 0f ? contestMessages[seat] : eventMessage, label);
             }
-            else if (!actor.Traveling && actor.NearestDuelPickup() is SharedRider pickup
+            else if (!SharedShaftView && !actor.Traveling && actor.NearestDuelPickup() is SharedRider pickup
                 && (actor.DiscreteFloor != pickup.Origin || actor.DiscreteStop != pickup.OriginStop))
             {
                 float scale = MatchHudScale;
@@ -1617,15 +1743,12 @@ namespace CrazyElevator.Match
             }
             if (SharedShaftView && seat != 0) return;
             if (SharedShaftView) view = ShaftViewRect(seat);
-            Camera camera = actor.Traveling ? actor.ShaftCamera : actor.CabinCamera;
+            Camera camera = SharedShaftView || actor.Traveling ? actor.ShaftCamera : actor.CabinCamera;
             if (camera == null || !camera.enabled) return;
-            if (actor.Traveling)
+            if (actor.Traveling && !SharedShaftView)
             {
-                if (!SharedShaftView)
-                {
-                    DrawVipNavigator(actor, view, camera);
-                    DrawMapCar(camera, view, actor, seat, seat == 0 ? -1f : 1f);
-                }
+                DrawVipNavigator(actor, view, camera);
+                DrawMapCar(camera, view, actor, seat, seat == 0 ? -1f : 1f);
                 DrawCollisionFeedback(view, camera);
             }
             foreach (CandyTrail trail in candyTrails)
@@ -1776,9 +1899,10 @@ namespace CrazyElevator.Match
             Rect timer = Rect.MinMaxRect(leftScore.xMax + gap, board.y, rightScore.xMin - gap, board.yMax);
             Color clockFace = seconds <= GameManager.FinalCountdownSeconds ? MenuPresentation.Coral : MenuPresentation.Paper;
             MenuPresentation.Plaque(timer, clockFace, MenuPresentation.Metal, 3f * scale);
-            DrawHudLabel(new Rect(timer.x, timer.y + 6f * scale, timer.width, 16f * scale),
+            DrawHudLabel(new Rect(timer.x, timer.y + (SharedShaftView ? 2f : 6f) * scale, timer.width, 16f * scale),
                 "TIME", tileCaption, MenuPresentation.Ink);
-            DrawHudLabel(new Rect(timer.x, timer.y + 22f * scale, timer.width, 40f * scale),
+            DrawHudLabel(new Rect(timer.x, timer.y + (SharedShaftView ? 14f : 22f) * scale, timer.width,
+                    (SharedShaftView ? 32f : 40f) * scale),
                 clock, sharedClock, MenuPresentation.Ink);
             if (session == null) return;
             Rect status = SharedRoundStatusRect;
@@ -1812,14 +1936,14 @@ namespace CrazyElevator.Match
             Color accent = SeatAccent(seat);
             MenuPresentation.HudPlate(plate, Color.Lerp(accent, MenuPresentation.Brass, pulse));
             DrawScoreLeadGlow(plate, seat, accent);
-            DrawHudLabel(new Rect(plate.x, plate.y + 5f * scale, plate.width, 16f * scale),
-                actor.IsNpc ? "CPU SCORE" : "P" + (seat + 1)
+            DrawHudLabel(new Rect(plate.x, plate.y + (SharedShaftView ? 2f : 5f) * scale, plate.width, 16f * scale),
+                (actor.IsNpc ? "CPU" : "P" + (seat + 1))
                     + (SharedShaftView ? "  ·  F" + CurrentFloorNumber(actor) : " SCORE"), tileCaption, accent);
 
-            Rect number = new Rect(plate.x + 6f * scale, plate.y + 19f * scale,
-                plate.width - 12f * scale, 47f * scale);
+            Rect number = new Rect(plate.x + 6f * scale, plate.y + (SharedShaftView ? 14f : 19f) * scale,
+                plate.width - 12f * scale, (SharedShaftView ? 32f : 47f) * scale);
             var value = new GUIContent(actor.HudScore.ToString());
-            sharedScore.fontSize = Mathf.Max(1, Mathf.RoundToInt((40f + 5f * pulse) * scale));
+            sharedScore.fontSize = Mathf.Max(1, Mathf.RoundToInt(((SharedShaftView ? 30f : 40f) + 5f * pulse) * scale));
             float available = Mathf.Clamp01(number.width / Mathf.Max(1f, sharedScore.CalcSize(value).x));
             sharedScore.fontSize = Mathf.Max(1, Mathf.FloorToInt(sharedScore.fontSize * available));
             MenuPresentation.Label(number, value, sharedScore,

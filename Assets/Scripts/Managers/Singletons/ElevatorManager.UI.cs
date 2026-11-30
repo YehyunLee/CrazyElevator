@@ -885,6 +885,7 @@ namespace CrazyElevator.Managers
             Styles();
             if (IsNpc)
             {
+                if (Match.SharedShaftView) DrawSpeedLines();
                 Rect npcView = Match.ViewRect(Seat);
                 DrawHazardImpactFlash(npcView);
                 Matrix4x4 npcMatrix = GUI.matrix;
@@ -1232,13 +1233,6 @@ namespace CrazyElevator.Managers
             float uiScale = MenuPresentation.GameplayHudScale(view.width, view.height);
             Rect badgeArea = Rect.MinMaxRect(0f, 88f * uiScale, view.width, view.height - 68f * uiScale);
             passengerBadgeObstacles.Clear();
-            if (ShowBoardingDoorHints)
-                for (int slot = 0; slot < 3; slot++)
-                {
-                    BoardingDoor door = BoardingDoorAtScreenSlot(slot);
-                    if (ShowDoorHint(door)) passengerBadgeObstacles.Add(BoardingDoorHintRect(door, slot));
-                }
-
             foreach (Rider rider in round.Riders)
             {
                 if (!IsVisibleSpeaker(rider)) continue;
@@ -1658,10 +1652,10 @@ namespace CrazyElevator.Managers
             {
                 bool showRepair = !FriendlyInterior && repairedFor <= 0 && !HasHandyman;
                 bool showKickout = HasSelectedBoardedPassenger;
-                int rows = 1 + (showKickout ? 1 : 0) + (showRepair ? 1 : 0);
+                int rows = (showKickout ? 1 : 0) + (showRepair ? 1 : 0);
+                if (rows == 0) return;
                 float y = ViewHeight - margin - height * rows - gap * (rows - 1);
-                close = new Rect(x, y, width, height);
-                int row = 1;
+                int row = 0;
                 if (showKickout)
                 {
                     kickout = new Rect(x, y + (height + gap) * row, width, height);
@@ -1675,88 +1669,17 @@ namespace CrazyElevator.Managers
         {
             if (MenuManager.TryGetTutorialStopFloor(this, out _)) return;
             if (!extendedInterior || IsNpc) return;
-            DrawBoardingDoorCue();
-            GetMouseControlRects(out _, out _, out var stop, out var close, out var kickout, out var repair);
+            GetMouseControlRects(out _, out _, out var stop, out _, out var kickout, out var repair);
             if (phase == Phase.Moving)
             {
-                bool practice = MenuManager.TutorialActive;
-                DrawMouseControl(stop, (practice ? "STOP AT F" : "STOP F") + ElevatorRound.FloorNumber(GlideStopFloor()),
-                    MenuPresentation.Brass, GameplayConfirmKey);
                 float scale = MenuPresentation.GameplayHudScale(ViewWidth, ViewHeight);
                 float gap = 6f * scale;
                 float hintWidth = GameplayBoostHintWidth * scale;
                 Rect boostHint = new Rect(stop.x - gap - hintWidth, stop.y, hintWidth, stop.height);
                 DrawGameplayBoostHint(boostHint);
             }
-            DrawMouseControl(close, "CLOSE & GO", MenuPresentation.Brass, GameplayCloseKey);
             DrawMouseControl(kickout, "KICK OUT", MenuPresentation.Coral, GameplayKickoutKey);
             DrawMouseControl(repair, "HOLD TO REPAIR", MenuPresentation.Teal, GameplayRepairKey);
-        }
-
-        bool ReadDoorClick(InputManager.SeatInput input)
-        {
-            if (!input.PointerPressed || draggedRider != null || IsOverMouseControl(input.Pointer, false)
-                || !TryPickBoardingDoor(input.Pointer, out BoardingDoor door)) return false;
-            OpenBoardingDoor(door);
-            return true;
-        }
-
-        void DrawBoardingDoorCue()
-        {
-            if (!ShowBoardingDoorHints) return;
-            for (int slot = 0; slot < 3; slot++)
-            {
-                BoardingDoor door = BoardingDoorAtScreenSlot(slot);
-                if (!ShowDoorHint(door)) continue;
-                string direction = GameplayUsesWasd
-                    ? (slot == 0 ? "A" : slot == 1 ? "W" : "D")
-                    : (slot == 0 ? "←" : slot == 1 ? "↑" : "→");
-                DrawGameplayKeyHint(BoardingDoorHintRect(door, slot), direction,
-                    MenuPresentation.Teal, boardingDoorOpen[(int)door]);
-            }
-        }
-
-        bool ShowBoardingDoorHints => !IsNpc && phase == Phase.Boarding
-            && !round.Finished && !paused && selectedRider == null;
-
-        bool ShowDoorHint(BoardingDoor door)
-        {
-            if (MenuManager.TutorialActive) return true;
-            if (boardingDoorOpen[(int)door]) return false;
-            foreach (Rider rider in round.Riders)
-                if (round.IsOffered(rider) && CanBoardThroughDoor(rider, door)) return true;
-            return false;
-        }
-
-        // Screen-relative left / up / right open the corresponding door,
-        // even when the cabin is viewed from the opposite side.
-        Rect BoardingDoorHintRect(BoardingDoor door, int slot)
-        {
-            Vector3 anchor = BoardingDoorThreshold(door);
-            anchor.y = 3.35f;
-            Vector3 point = eye.WorldToScreenPoint(stage.TransformPoint(anchor));
-            Vector2 cursor;
-            if (point.z > 0f)
-            {
-                cursor = new Vector2(point.x, Screen.height - point.y);
-                if (Match != null) cursor -= Match.ViewRect(Seat).position;
-            }
-            else
-            {
-                // A doorway behind the camera still needs a selectable hint.
-                cursor = new Vector2(ViewWidth * (slot == 0 ? .1f : slot == 1 ? .5f : .9f),
-                    ViewHeight * .5f);
-            }
-            float size = 38f * MenuPresentation.GameplayHudScale(ViewWidth, ViewHeight);
-            float inset = size * 1.15f;
-            // Side doorways may be partially offscreen. Keep their direction
-            // hints visible at the corresponding edge of this player's pane.
-            float minX = slot == 0 ? inset : slot == 1 ? ViewWidth * .36f : ViewWidth * .70f;
-            float maxX = slot == 0 ? ViewWidth * .30f : slot == 1 ? ViewWidth * .64f : ViewWidth - inset;
-            cursor.x = Mathf.Clamp(cursor.x, minX, maxX);
-            cursor.y = Mathf.Clamp(cursor.y, 70f + size, ViewHeight - size * 2f);
-
-            return new Rect(cursor.x - size * .5f, cursor.y - size, size, size);
         }
 
         void DrawMouseControl(Rect rect, string text, Color accent, string key)
@@ -1817,10 +1740,8 @@ namespace CrazyElevator.Managers
         string GameplayConfirmKey => GameplayUsesKeyboard ? (Seat == 1 ? "." : "C") : "A";
         string GameplayHorizontalKeys => GameplayUsesWasd ? "A/D" : "←/→";
         string GameplayVerticalKeys => GameplayUsesWasd ? "W/S" : "↑/↓";
-        string GameplayDoorKeys => GameplayUsesWasd ? "A/W/D" : "←/↑/→";
         string GameplayUpKey => GameplayUsesWasd ? "W" : "↑";
         string GameplayDownKey => GameplayUsesWasd ? "S" : "↓";
-        string GameplayCloseKey => GameplayConfirmKey;
         string GameplayKickoutKey => GameplayUsesKeyboard ? (Seat == 1 ? "," : "I") : "B";
         string GameplayRepairKey => GameplayUsesKeyboard ? (Seat == 1 ? ";" : "R") : "RB";
         string GameplayBoostKey => GameplayUsesKeyboard ? (Seat == 1 ? "RIGHT SHIFT" : "SHIFT") : "LB";

@@ -274,12 +274,6 @@ namespace CrazyElevator.Managers
             if (boostAxis != 0)
             {
                 int requestedDirection = boostAxis > 0 ? 1 : -1;
-                if (requestedDirection != travelDirection
-                    && travelVelocity * requestedDirection < 0f
-                    && collisionRecoilTimer <= 0f)
-                {
-                    travelVelocity = requestedDirection * CruiseSpeed;
-                }
                 travelDirection = requestedDirection;
             }
             boostHeld = boost && boostAxis != 0;
@@ -287,7 +281,7 @@ namespace CrazyElevator.Managers
 
         public void OnboardSelectedPublic()
         {
-            OpenBoardingDoor(selectedBoardingDoor);
+            OpenBoardingDoor(BoardingDoor.Front);
         }
 
         public void KickoutSelectedPublic()

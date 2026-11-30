@@ -38,6 +38,7 @@ namespace CrazyElevator.Managers
             dimensionRevealActive = true;
             MarkDimensionPassengersIntroduced(index);
             // One camera pair serves the shared preview in a local duel.
+            if (Match == null) SfxManager.Instance?.PlayWorldSelected();
             if (Match == null || Seat == 0)
             {
                 PrepareDimensionPreview(DimensionWorld(index));
@@ -463,6 +464,7 @@ namespace CrazyElevator.Managers
             };
             GameTypography.Apply(description);
             description.normal.textColor = MenuPresentation.DisplayColor(ink);
+            GUI.Label(new Rect(64f, 499f, 386f, 36f), "DRIVE THROUGH A GATE TO WARP", description);
             heading.fontSize = 26;
             heading.alignment = TextAnchor.MiddleLeft;
             description.fontSize = 20;
@@ -547,8 +549,8 @@ namespace CrazyElevator.Managers
             heading.normal.textColor = MenuPresentation.DisplayColor(ink);
             GUI.Label(new Rect(244f, 45f, 840f, 56f), "WHAT'S NEW THIS ROUND?", heading);
 
-            int cardCount = roundNumber >= 3 ? 3 : 1;
-            float cardHeight = cardCount == 3 ? 128f : 264f;
+            int cardCount = roundNumber >= 3 ? 2 : 1;
+            float cardHeight = cardCount == 2 ? 174f : 264f;
             float gap = 10f;
             float totalHeight = cardCount * cardHeight + (cardCount - 1) * gap;
             float cardTop = 132f + (416f - totalHeight) * .5f;
@@ -559,10 +561,8 @@ namespace CrazyElevator.Managers
                 {
                     if (i == 0) DrawRoundUnlockCard(card, accent, edge,
                         "!", "MONSTERS", "Monsters patrol the shaft and can knock your elevator back.");
-                    else if (i == 1) DrawRoundUnlockCard(card, accent, edge,
-                        "↯", "TORNADOES + WORLD HAZARDS", "Tornadoes sweep the shaft; each world adds its own travel hazard.");
                     else DrawRoundUnlockCard(card, accent, edge,
-                        "↔", "TELEPORTERS", "Marked gates jump between floors. Check the destination before entering.");
+                        "↯", "TORNADOES + WORLD HAZARDS", "Tornadoes sweep the shaft; each world adds its own travel hazard.");
                 }
                 else if (roundNumber == 2)
                 {

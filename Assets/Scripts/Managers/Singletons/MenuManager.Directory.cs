@@ -186,7 +186,11 @@ namespace CrazyElevator.Managers
                 poolNotice = "KEEP AT LEAST ONE DIMENSION IN THE POOL";
                 poolNoticeUntil = Time.unscaledTime + 2f;
             }
-            else poolNotice = null;
+            else
+            {
+                poolNotice = null;
+                SfxManager.Instance?.PlayMenuConfirm();
+            }
         }
 
         void DrawDimensionPoolScreen()
@@ -311,6 +315,7 @@ namespace CrazyElevator.Managers
         {
             if (directoryEntries.Count == 0) return;
             directorySelection = (directorySelection + amount + directoryEntries.Count) % directoryEntries.Count;
+            SfxManager.Instance?.PlayGuideStep();
             UpdateDirectoryPreview();
         }
 

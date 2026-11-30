@@ -4,7 +4,7 @@ using CrazyElevator.Shared;
 
 namespace CrazyElevator.Managers
 {
-    // Liam PassengerManager: boarding, kickout, waiting queues, prefabs, doors.
+    // Passenger data and rider actions shared by each elevator.
     // Lives on the same GameObject as ElevatorManager (one pair per elevator for 1v1).
     [DisallowMultipleComponent]
     public sealed class PassengerManager : MonoBehaviour
@@ -33,10 +33,7 @@ namespace CrazyElevator.Managers
             }
         }
 
-        public void OnboardPassenger() => Elevator?.OnboardSelectedPublic();
-        public void OpenDoor(BoardingDoor door) => Elevator?.OpenBoardingDoor(door);
         public void KickoutPassenger() => Elevator?.KickoutSelectedPublic();
-        public void CloseDoor() => Elevator?.CloseAndTravelPublic();
         public void SpawnPassengersAvailable() => Elevator?.RefreshWaitingPublic();
     }
 }

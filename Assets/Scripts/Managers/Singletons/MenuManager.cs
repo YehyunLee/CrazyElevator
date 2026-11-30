@@ -21,7 +21,6 @@ namespace CrazyElevator.Managers
         static readonly Color PlayerOneColour = new Color32(255, 80, 80, 255);
         static readonly Color PlayerTwoColour = new Color32(80, 145, 255, 255);
         [SerializeField] Texture2D menuArtwork;
-        [SerializeField] Texture2D controllerInstructions;
         const float ArtWidth = 1700f;
         const float ArtHeight = 1082f;
         const float ShaftCabinTop = 185f;
@@ -970,9 +969,9 @@ namespace CrazyElevator.Managers
                 {
                     float y = card.y + 114f;
                     DrawPracticeControlRow(card, y, keyboard ? (seat == 0 ? "WASD" : "ARROWS") : "STICK",
-                        "Move or open a door", accent);
-                    DrawPracticeControlRow(card, y + 94f, keyboard ? TutorialKeyboardKey(5, seat) : "A",
-                        "Stop or close doors", accent);
+                        "Move / steer", accent);
+                    DrawPracticeControlRow(card, y + 94f, "AUTO",
+                        "Doors, boarding & stops", accent);
                     DrawPracticeControlRow(card, y + 188f, keyboard ? TutorialKeyboardKey(4, seat) : "LB",
                         "Hold to boost", accent);
                     DrawPracticeControlRow(card, y + 282f, keyboard ? TutorialKeyboardKey(7, seat) : "B",
@@ -983,7 +982,7 @@ namespace CrazyElevator.Managers
                     DrawTutorialText(new Rect(card.x + 22f, card.y + 112f, width - 44f, 56f),
                         "Deliver riders for points", cardTitle, 35, MenuPresentation.Paper);
                     DrawTutorialText(new Rect(card.x + 22f, card.y + 173f, width - 44f, 50f),
-                        "Stop on their floor", body, 32, MenuPresentation.Paper);
+                        "Cars stop at rider floors automatically", body, 32, MenuPresentation.Paper);
                 }
 
                 bool ready = controllerInstructionConfirmed[seat];
@@ -1013,19 +1012,8 @@ namespace CrazyElevator.Managers
 
         void DrawGamepadInstructions()
         {
-            if (controllerInstructions != null)
-            {
-                // Fit the complete diagram above the shared ready button at any aspect ratio.
-                MenuPresentation.DrawTexture(new Rect(180, 124, 1340, 748), controllerInstructions,
-                    ScaleMode.ScaleToFit);
-                GUI.Label(new Rect(100, 884, 1500, 44),
-                    "AT A STOP: STICK / D-PAD OPENS DOORS  ·  A STOPS / CLOSES  ·  LB BOOSTS  ·  RB REPAIRS",
-                    caption);
-                return;
-            }
-
-            DrawKeyboardHint(new Rect(210, 220, 380, 110), "STICK / D-PAD", "MOVE / OPEN DOOR");
-            DrawKeyboardHint(new Rect(660, 220, 380, 110), "A", "STOP / CLOSE DOORS");
+            DrawKeyboardHint(new Rect(210, 220, 380, 110), "STICK / D-PAD", "MOVE / STEER");
+            DrawKeyboardHint(new Rect(660, 220, 380, 110), "AUTO", "DOORS / PASSENGER STOPS");
             DrawKeyboardHint(new Rect(1110, 220, 380, 110), "B", "KICK");
             DrawKeyboardHint(new Rect(210, 365, 380, 110), "DOWN", "SELECT PASSENGER");
             DrawKeyboardHint(new Rect(660, 365, 380, 110), "RB", "REPAIR");
@@ -1036,8 +1024,8 @@ namespace CrazyElevator.Managers
         void DrawKeyboardInstructions()
         {
             GUI.Label(new Rect(210, 126, 1280, 42), "PLAYER 1", caption);
-            DrawKeyboardHint(new Rect(210, 180, 380, 96), "W A S D", "MOVE / OPEN DOOR");
-            DrawKeyboardHint(new Rect(660, 180, 380, 96), "C", "STOP / CLOSE DOORS");
+            DrawKeyboardHint(new Rect(210, 180, 380, 96), "W A S D", "MOVE / STEER");
+            DrawKeyboardHint(new Rect(660, 180, 380, 96), "AUTO", "DOORS / PASSENGER STOPS");
             DrawKeyboardHint(new Rect(1110, 180, 380, 96), "I", "KICK");
             DrawKeyboardHint(new Rect(435, 300, 380, 96), "R", "REPAIR");
             DrawKeyboardHint(new Rect(885, 300, 380, 96), "LSHIFT", "SPEED BOOST");
@@ -1047,8 +1035,8 @@ namespace CrazyElevator.Managers
                     && !GameManager.Instance.Player.Match.Rival.IsNpc)
             {
                 GUI.Label(new Rect(210, 426, 1280, 42), "PLAYER 2", caption);
-                DrawKeyboardHint(new Rect(210, 480, 380, 96), "ARROWS", "MOVE / OPEN DOOR");
-                DrawKeyboardHint(new Rect(660, 480, 380, 96), ".", "STOP / CLOSE DOORS");
+                DrawKeyboardHint(new Rect(210, 480, 380, 96), "ARROWS", "MOVE / STEER");
+                DrawKeyboardHint(new Rect(660, 480, 380, 96), "AUTO", "DOORS / PASSENGER STOPS");
                 DrawKeyboardHint(new Rect(1110, 480, 380, 96), ",", "KICK");
                 DrawKeyboardHint(new Rect(435, 600, 380, 96), ";", "REPAIR");
                 DrawKeyboardHint(new Rect(885, 600, 380, 96), "RSHIFT", "SPEED BOOST");
@@ -1197,6 +1185,7 @@ namespace CrazyElevator.Managers
 
         void ActivateTitleSelection()
         {
+            SfxManager.Instance?.PlayMenuConfirm();
             if (titleSelection == 0) BeginModeSelection();
             else if (titleSelection == 1) OpenDimensionPool();
             else if (titleSelection == 2) OpenPassengerGuide();

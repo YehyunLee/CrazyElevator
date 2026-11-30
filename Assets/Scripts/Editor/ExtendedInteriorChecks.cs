@@ -1224,38 +1224,6 @@ public static class ExtendedInteriorChecks
         Call(game, "LateUpdate");
     }
 
-    static void CheckDoorwayAccess(Game game, SharedRider rider, Transform figure)
-    {
-        Transform cabin = game.sceneView.cabin;
-        Vector3 saved = figure.position;
-        Vector3 left = game.sceneView.leftSideDoorClosed, right = game.sceneView.rightSideDoorClosed;
-        float front = (game.sceneView.leftDoorClosed.z + game.sceneView.rightDoorClosed.z) * .5f;
-        var cases = new[]
-        {
-            (position: new Vector3(0f, .12f, front - 1.15f), mask: 2),
-            (position: new Vector3(left.x - .75f, .12f, left.z), mask: 1),
-            (position: new Vector3(right.x + .75f, .12f, right.z), mask: 4),
-            (position: new Vector3(left.x - .75f, .12f, front - 1.15f), mask: 3),
-            (position: new Vector3(right.x + .75f, .12f, front - 1.15f), mask: 6)
-        };
-        MethodInfo canEnter = typeof(Game).GetMethod("CanBoardThroughDoor", Flags);
-        try
-        {
-            foreach (var test in cases)
-            {
-                figure.position = cabin.TransformPoint(test.position);
-                for (int door = 0; door < 3; door++)
-                {
-                    bool allowed = (bool)canEnter.Invoke(game,
-                        new object[] { rider, (CrazyElevator.Shared.BoardingDoor)door });
-                    Require(allowed == ((test.mask & (1 << door)) != 0),
-                        "A front, side, or corner passenger was assigned an implausible entrance.");
-                }
-            }
-        }
-        finally { figure.position = saved; }
-    }
-
     static void CheckPhysicalWaitingQueues(Game game)
     {
         // Use a separate roster so testing a claimed front passenger cannot
@@ -1267,11 +1235,7 @@ public static class ExtendedInteriorChecks
         Quaternion savedRotation = car.localRotation;
         var waitingPosition = typeof(Game).GetMethod("WaitingWorldPosition", Flags);
         var cabinOrigin = typeof(Game).GetMethod("PhysicalCabinOrigin", Flags);
-        var canEnter = typeof(Game).GetMethod("CanBoardThroughDoor", Flags);
         float leftX = (float)Property(game, "LeftShaftX"), rightX = (float)Property(game, "RightShaftX");
-        float scale = game.sceneView.cabin.localScale.x;
-        float halfWidth = Mathf.Max(Mathf.Abs(game.sceneView.leftSideDoorClosed.x),
-            Mathf.Abs(game.sceneView.rightSideDoorClosed.x)) * scale;
         try
         {
             car.localRotation = Quaternion.identity;
@@ -1283,30 +1247,27 @@ public static class ExtendedInteriorChecks
                     round.Riders.Add(new SharedRider { Name = "Queue placement check", Kind = "COURIER",
                         Origin = floor, Destination = floor + 1, Space = 1, Patience = 100f, Remaining = 100f });
                 round.AssignBoardingDoors();
-                round.RevealQueue(floor, Round.CenterStop);
+                round.RevealPracticeQueue(2);
                 roundField.SetValue(game, round);
                 Vector3 Position(SharedRider rider) => (Vector3)waitingPosition.Invoke(game, new object[] { rider });
                 Vector3 Origin(float x) => (Vector3)cabinOrigin.Invoke(game, new object[] { x, floor });
                 bool rightFirst = game.Match != null && floor % 2 != 0;
-                SharedRider front = round.Riders[0], nextFront = round.Riders[3];
+                SharedRider front = round.Riders.Find(rider => round.IsQueuedAtStop(rider) && rider.PickupQueueSlot == 0);
+                SharedRider nextFront = round.Riders.Find(rider => round.IsQueuedAtStop(rider) && rider.PickupQueueSlot == 3);
+                Require(front != null && nextFront != null, "The front queue has missing slots.");
                 Vector3 nextBefore = Position(nextFront);
                 Require(Mathf.Abs(Position(front).x - Origin(rightFirst ? rightX : leftX).x) < .001f
                     && Mathf.Abs(nextBefore.x - Origin(rightFirst ? leftX : rightX).x) < .001f,
                     "Front passengers stand between shafts instead of at the actual front entrances.");
-                foreach (SharedRider rider in round.Riders.GetRange(0, 3))
-                {
-                    Vector3 position = Position(rider);
-                    if (rider.PickupDoor != CrazyElevator.Shared.BoardingDoor.Front)
-                        Require(position.x < Origin(leftX).x - halfWidth
-                            || position.x > Origin(rightX).x + halfWidth,
-                            "A side queue stands inside one of the parked cabins.");
-                    float laneX = position.x < (leftX + rightX) * .5f ? leftX : rightX;
-                    car.localPosition = new Vector3(laneX, floor * Game.ShaftFloorHeight + 1.4f, -.8f);
-                    for (int door = 0; door < 3; door++)
-                        Require((bool)canEnter.Invoke(game, new object[] { rider,
-                            (CrazyElevator.Shared.BoardingDoor)door }) == (door == (int)rider.PickupDoor),
-                            "A physical front or side queue cannot use its corresponding entrance.");
-                }
+                foreach (SharedRider rider in round.Riders)
+                    if (round.IsQueuedAtStop(rider))
+                    {
+                        bool firstGroup = rider.PickupQueueSlot < 3;
+                        float laneX = firstGroup == rightFirst ? rightX : leftX;
+                        Require(rider.PickupDoor == CrazyElevator.Shared.BoardingDoor.Front
+                            && Mathf.Abs(Position(rider).x - Origin(laneX).x) <= game.sceneView.cabin.localScale.x,
+                            "An offered passenger is not waiting at a front entrance.");
+                    }
                 Require(round.Board(front), "The queue check could not claim its first front passenger.");
                 Require(nextFront.PickupQueueSlot == 3 && Mathf.Abs(Position(nextFront).x - nextBefore.x) < .001f,
                     "Claiming an earlier front passenger moved the next passenger to another shaft.");
@@ -1361,27 +1322,23 @@ public static class ExtendedInteriorChecks
             Transform figure = (Transform)waiting.GetType().GetField("Root").GetValue(waiting);
             Require(ReferenceEquals(figures[rider], figure) && figure.parent != cabin,
                 "The cabin view created a different passenger from the landing view.");
-            CheckDoorwayAccess(game, rider, figure);
             string number = figure.GetComponent<CrazyElevator.Shared.PassengerView>().destination.text;
             Require(number == Game.DestinationTag(rider), "The landing destination number differs from rider state.");
             Require(round.Board(rider), "The waiting passenger could not be boarded.");
             Call(game, "AdoptWaitingFigure", rider);
             Require(ReferenceEquals(figures[rider], figure) && figure.parent == cabin && !crowd.Contains(rider),
                 "Boarding cloned a passenger or left the same passenger on the landing.");
-            Vector3 threshold = game.sceneView.leftSideDoorClosed;
-            threshold.y = .12f;
-            Call(game, "BeginPersonaBoard", rider, threshold + Vector3.left * .8f,
-                new Vector3(0f, .12f, threshold.z), CrazyElevator.Shared.BoardingDoor.Left);
+            Vector3 threshold = (Vector3)typeof(Game).GetMethod("FrontDoorThreshold", Flags).Invoke(game, null);
+            Call(game, "BeginPersonaBoard", rider, threshold + Vector3.back * .8f,
+                threshold + Vector3.forward);
             var transfers = (IDictionary)Get(game, "boardingTransfers");
             object transfer = transfers[rider];
             Type transferType = transfer.GetType();
             Vector3 outside = (Vector3)transferType.GetField("outsideDoor").GetValue(transfer);
             Vector3 inside = (Vector3)transferType.GetField("insideDoor").GetValue(transfer);
-            Require((CrazyElevator.Shared.BoardingDoor)transferType.GetField("entryDoor").GetValue(transfer)
-                    == CrazyElevator.Shared.BoardingDoor.Left
-                && outside.x < threshold.x && inside.x > threshold.x
-                && Mathf.Abs(outside.z - threshold.z) < .001f && Mathf.Abs(inside.z - threshold.z) < .001f,
-                "The boarding path did not cross the door actually chosen by the player.");
+            Require(outside.z < threshold.z && inside.z > threshold.z
+                && Mathf.Abs(outside.x - threshold.x) < .001f && Mathf.Abs(inside.x - threshold.x) < .001f,
+                "The boarding path did not cross the front door.");
             Call(game, "AnimatePersonaBoard", rider, figure, 2f);
             Call(game, "SyncFigures", 0f);
             Require(((TextMesh)((IDictionary)Get(game, "destinationTags"))[rider]).text == number,
@@ -2067,9 +2024,9 @@ public static class ExtendedInteriorChecks
         try
         {
             match.StartMatch();
-            Require(!Game.TeleportersEnabledInRound(1) && !Game.TeleportersEnabledInRound(2)
-                && Game.TeleportersEnabledInRound(3) && !Game.TeleportersEnabledInRound(4),
-                "Teleporters must be introduced only in round three.");
+            Require(Game.TeleportersEnabledInRound(1) && Game.TeleportersEnabledInRound(2)
+                && Game.TeleportersEnabledInRound(3),
+                "Teleporters must be available in every live round.");
             for (int index = 0; index < CrazyElevator.Managers.GameManager.RoundsPerMatch; index++)
             {
                 int dimension = session.ActiveDimension;
@@ -2140,7 +2097,7 @@ public static class ExtendedInteriorChecks
                     Require(open == (Game.TeleportersEnabledInRound(session.RoundNumber)
                         && gate.Floor >= first && gate.Floor <= last
                         && gate.Target >= first && gate.Target <= last),
-                        "Teleport gates must only open in round three and stay inside the active dimension.");
+                        "Active teleport gates must stay inside the current dimension.");
                 }
                 foreach (Game car in new[] { player, rival })
                 {
@@ -2270,7 +2227,7 @@ public static class ExtendedInteriorChecks
             Require((float)Get(rival, "collisionSlowTimer") > 0f && trails.Count == 0,
                 "The rival did not consume the trail and slow down.");
         }
-        Debug.Log("PASS: Both seats keep all four floors visible in the shaft view. Mid-round shared VIP, exclusive claim marker, delivery bonus, hazard event and candy trail.");
+        Debug.Log("PASS: Both seats keep all four floors visible in the wide shaft view and their car in the action zoom. Mid-round shared VIP, exclusive claim marker, delivery bonus, hazard event and candy trail.");
     }
 
     static void CheckShaftOverview(Game actor)
@@ -2281,9 +2238,20 @@ public static class ExtendedInteriorChecks
         float centre = CrazyElevator.Match.ElevatorMatch.ShaftCenterX;
         float bottom = actor.ActiveMinFloor * Game.ShaftFloorHeight;
         float top = actor.ActiveMaxFloor * Game.ShaftFloorHeight;
+        object previousZoom = Get(actor, "shaftActionZoom");
 
         try
         {
+            // The action zoom frames the cars and must keep this car on screen.
+            Set(actor, "shaftActionZoom", true);
+            Set(actor, "shaftZoomFrame", -10);
+            Call(actor, "UpdateCrazyTravelCamera", actor.sceneView.exteriorCar.localPosition, 0f);
+            Vector3 carPoint = camera.WorldToViewportPoint(actor.ShaftWorldPosition);
+            Require(carPoint.z > 0f && carPoint.x > 0f && carPoint.x < 1f && carPoint.y > 0f && carPoint.y < 1f,
+                "The shaft action zoom lost track of the elevator.");
+
+            // With the zoom off, the overview frames every playable landing.
+            Set(actor, "shaftActionZoom", false);
             foreach (float aspect in new[] { 2f / 3f, 8f / 9f, 16f / 9f })
             {
                 camera.aspect = aspect;
@@ -2306,6 +2274,8 @@ public static class ExtendedInteriorChecks
         finally
         {
             camera.aspect = previousAspect;
+            Set(actor, "shaftActionZoom", previousZoom);
+            Set(actor, "shaftZoomFrame", -10);
             Call(actor, "UpdateCrazyTravelCamera", actor.sceneView.exteriorCar.localPosition, 0f);
         }
     }
@@ -2708,10 +2678,8 @@ public static class ExtendedInteriorChecks
 
         Require(playerRound.DuelPickups.Count == Round.DuelPickupLimit
             && ReferenceEquals(playerRound.DuelPickups, rivalRound.DuelPickups),
-            "The match must start with two shared pickups.");
+            "The match must start with one shared pickup at a time.");
         var rider = playerRound.DuelPickups[0];
-        var second = playerRound.DuelPickups[1];
-        Require(rider.Origin != second.Origin, "The two pickups must be on separate floors.");
         playerRound.Arrive(rider.Origin, rider.OriginStop);
         rivalRound.Arrive(rider.Origin, rider.OriginStop);
         rider.Arrival = 0f;
@@ -2731,11 +2699,14 @@ public static class ExtendedInteriorChecks
 
         var refill = matchType.GetMethod("UpdateDuelPickups", Flags);
         refill.Invoke(match, new object[] { .5f });
-        Require(playerRound.DuelPickups.Count == 1 && playerRound.DuelPickups[0] == second,
-            "Claiming a pickup should leave a short gap before replacements.");
-        refill.Invoke(match, new object[] { 1f });
-        Require(playerRound.DuelPickups.Count == Round.DuelPickupLimit && rivalRound.IsQueuedAtStop(second),
-            "Refilling the shared pool should keep the remaining pickup available.");
+        Require(playerRound.DuelPickups.Count == 0,
+            "Claiming the only shared pickup should leave a gap before a replacement appears.");
+        refill.Invoke(match, new object[] { 3.5f });
+        Require(playerRound.DuelPickups.Count == Round.DuelPickupLimit,
+            "The shared pickup should return after its four-second refill gap.");
+        var second = playerRound.DuelPickups[0];
+        Require(second != rider && rivalRound.IsQueuedAtStop(second),
+            "The replacement pickup should be a new rider and remain shared with the rival.");
 
         playerRound.Arrive(second.Origin, second.OriginStop);
         rivalRound.Arrive(second.Origin, second.OriginStop);

@@ -15,8 +15,9 @@ namespace CrazyElevator.Managers
         public ElevatorScene sceneView;
         // The phase controls input, animation, and whether the round clock runs.
         enum Phase { Intro, Countdown, Boarding, Closing, Closed, Moving, Docking, Opening, Results }
-        const float DoorAnimationSeconds = .2f;
-        const float PassengerBoardingSeconds = .2f;
+        const float DoorAnimationSeconds = .15f;
+        const float PassengerBoardingSeconds = .1f;
+        const float AutomaticBoardingSeconds = .35f;
         static readonly Color Ink = new Color32(43, 48, 78, 255);
         static readonly Color Teal = new Color32(75, 226, 202, 255);
         static readonly Color Cream = new Color32(255, 250, 234, 255);
@@ -65,6 +66,7 @@ namespace CrazyElevator.Managers
         ElevatorRound round;
         Phase phase;
         float phaseTime, introTime, countdownTime, doors = 1;
+        int lastCountdownNumber;
         float sessionFadeAlpha;
         bool paused, stampPlayed, roundStartMusicTransitionRequested;
         int passengerExitCount, kickoutCount;
@@ -151,6 +153,12 @@ namespace CrazyElevator.Managers
             {
                 if (paused) return;
                 countdownTime += Time.unscaledDeltaTime;
+                int number = 3 - Mathf.FloorToInt(countdownTime);
+                if (Seat == 0 && number > 0 && number != lastCountdownNumber)
+                {
+                    lastCountdownNumber = number;
+                    SfxManager.Instance?.PlayCountdownNumber(number);
+                }
                 if (countdownTime >= 3f)
                 {
                     if (!roundStartMusicTransitionRequested)
@@ -258,6 +266,11 @@ namespace CrazyElevator.Managers
             }
             TickBoardingDoors(dt);
             TickAutoBoarding(dt);
+            if (phase == Phase.Boarding && phaseTime >= BoardingDurationAtCurrentFloor()
+                && MenuManager.TutorialAllowsAutoDeparture(this)
+                && autoBoardWait <= 0f && boardingTransfers.Count == 0 && exiting.Count == 0
+                && !HasPendingPassengerArrivalAtCurrentStop())
+                AutoDepartAfterTimeout();
             UpdateThemeMusic();
             SetDoors(doors);
             SyncFigures(dt);
@@ -306,9 +319,9 @@ namespace CrazyElevator.Managers
             round = CreateExtendedRound();
             if (sharedPool != null) round.SharePassengerPoolWith(sharedPool, Seat);
             else if (MenuManager.TutorialActive && Match != null) round.RevealPracticeQueue(2);
-            else if (Match != null && Match.SplitScreen) round.EnableDuelPickups();
+            else if (Match != null && Match.HasCompetitiveOpponent) round.EnableDuelPickups();
             ResetBoardingDoors();
-            if (!MenuManager.TutorialActive) OpenAllBoardingDoors();
+            OpenFrontDoor();
             phase = Phase.Boarding; paused = false; phaseTime = 0; doors = 1;
             // MusicManager owns fresh-round handoffs, so a second local fade
             // must not delay the reveal after the theme changes.
@@ -327,8 +340,8 @@ namespace CrazyElevator.Managers
             passengerExitCount = kickoutCount = 0;
             travelStartCount = floorStopCount = 0;
             RefreshFloorButtons(); SetControlStatus("READY"); notice = MenuManager.TutorialActive
-                ? "Open any combination of doors. Passengers board automatically."
-                : "All three doors are open. Passengers board automatically.";
+                ? "Passengers board automatically. Hold " + GameplayVerticalKeys + " to move; release to brake."
+                : "Front door open. Passengers board automatically.";
             SyncFigures(0); UpdateInteriorPersona(0); Play(chime);
         }
 
@@ -344,8 +357,11 @@ namespace CrazyElevator.Managers
         // Both cameras observe this cabin on the actual moving car. The rear
         // wall is cut away only for the exterior camera, like a dollhouse.
         float PhysicalCabinScale => stage.localScale.x;
-        const float PassengerVisualScale = 1.2f;
+        // Riders inside the shared-shaft cutaway need to read clearly at game
+        // camera distance. Waiting crowds use their own overview scale below.
+        const float PassengerVisualScale = 1.6f;
         const float ShaftPassengerVisualScale = 1.7f;
+        const float OverviewPassengerVisualScale = 4.6f;
         Quaternion PhysicalCabinRotation => stage.localRotation;
         // Frame the usable floor and entrances. The cutaway's near upper corners
         // can extend off-screen without shrinking the floor to fit an empty box.
@@ -493,7 +509,7 @@ namespace CrazyElevator.Managers
         [Range(.1f, .4f)] public float stopWindow = .24f;
         float travelFloor, dockingStart, dockingSeconds = .45f;
         // Riders for this floor walk out on their own, one after another.
-        const float AutoDropOffSpacing = .3f;
+        const float AutoDropOffSpacing = .05f;
         float autoDropOffWait;
         int travelDirection = 1;
         float travelVelocity, boostAxis;
@@ -524,8 +540,8 @@ namespace CrazyElevator.Managers
             if (round.Floor == MinTravelFloor) travelDirection = 1;
             if (round.Floor >= MaxTravelFloor) travelDirection = -1;
             destination = -1; phase = Phase.Closing; phaseTime = 0;
-            notice = "Doors closing. Steer with " + GameplayVerticalKeys + ". "
-                + GameplayConfirmKey + " stops near a floor.";
+            notice = "Doors closing. Passenger stops happen automatically. Steer with "
+                + GameplayVerticalKeys + ".";
             Play(click);
         }
         void BeginBuildingTravel()
@@ -535,14 +551,14 @@ namespace CrazyElevator.Managers
             if (missed > 0)
                 ShowScorePenalty("MISSED STOP", ElevatorRound.MissedStopPenalty * missed);
             travelFloor = round.Floor;
-            // Depart at the world's normal cruising speed. Boost should feel
-            // like extra acceleration, not a requirement to overcome a sluggish launch.
-            travelVelocity = travelDirection * CruiseSpeed;
+            // Closing the doors does not start the car by itself. Players (and
+            // the CPU driver) must hold a direction to travel.
+            travelVelocity = 0f;
             boostAxis = 0; boostHeld = false;
             PrepareRouteDeparture();
             phase = Phase.Moving; phaseTime = 0; destination = -1;
-            notice = "Cruising. Hold " + GameplayBoostKey + " with " + GameplayVerticalKeys
-                + " to boost. " + GameplayConfirmKey + " stops near a floor.";
+            notice = "Hold " + GameplayVerticalKeys + " to move. Release to brake. "
+                + "Passenger stops happen automatically.";
         }
         // Stop works anywhere: close to a floor it docks there, otherwise the car
         // glides on into the next floor ahead (staying on its side track).
@@ -603,12 +619,12 @@ namespace CrazyElevator.Managers
                     DiscoverWorld(BandForFloor(destination));
                     SetFloorDisplayText(ElevatorRound.FloorNumber(destination).ToString());
                     phase = Phase.Opening; phaseTime = 0;
-                    if (!MenuManager.TutorialActive) OpenAllBoardingDoors();
+                    OpenFrontDoor();
                     autoDropOffWait = 0f;
                     Play(round.Floor == candyStartsAtFloor && candyWorldDingSfx != null
                         ? candyWorldDingSfx : ding);
                     notice = waiting > 0 ? "Riders for this stop are getting off."
-                        : "All three doors are opening. Passengers board automatically.";
+                        : "Passengers board through the front door.";
                     UpdateInteriorPersona(0);
                 }
                 return;
@@ -621,7 +637,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < steps; i++)
             {
                 AdvanceTravelStep(step);
-                if (AutoStopAtDestination()) break;
+                if (phase != Phase.Moving || AutoStopAtDestination()) break;
             }
             EndRouteFrame(dt);
             CheckHazardHits();
@@ -642,11 +658,16 @@ namespace CrazyElevator.Managers
                 ? travelVelocity : Mathf.Clamp(travelVelocity, -SpeedLimit, SpeedLimit);
             if (collisionRecoilTimer > 0f)
                 travelVelocity = oldVelocity; // Let the cars visibly separate before player/NPC thrust resumes.
-            else if (boostHeld && Mathf.Abs(boostAxis) > .25f)
-                travelVelocity = Mathf.Clamp(oldVelocity + boostAxis * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit);
-            else travelVelocity = EaseTowardCruise(oldVelocity, travelDirection, dt);
+            else if (Mathf.Abs(boostAxis) > .25f)
+            {
+                int inputDirection = boostAxis > 0f ? 1 : -1;
+                travelVelocity = boostHeld
+                    ? Mathf.Clamp(oldVelocity + inputDirection * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit)
+                    : EaseTowardCruise(oldVelocity, inputDirection, dt);
+            }
+            else travelVelocity = EaseTowardStop(oldVelocity, dt);
             float candidate = Mathf.Clamp(before + (oldVelocity + travelVelocity) * .5f * dt, MinTravelFloor, MaxTravelFloor);
-            // Keep the car in travel view at the practice floor until the player presses Stop.
+            // Hold at the practice passenger's floor, then use the normal automatic stop flow.
             if (OnMainShaft(RouteLateralX) && MenuManager.TryGetTutorialStopFloor(this, out int tutorialFloor)
                 && ReachedTutorialTarget(before, candidate, tutorialFloor))
             {
@@ -654,6 +675,7 @@ namespace CrazyElevator.Managers
                 travelVelocity = boostAxis = 0f;
                 boostHeld = false;
                 ClearRouteTurns();
+                RequestFloorStop();
                 return;
             }
             candidate = ConstrainToRoute(before, candidate, ref travelVelocity);
@@ -681,7 +703,7 @@ namespace CrazyElevator.Managers
             }
             if (!railRiding && Mathf.Approximately(before, travelFloor))
                 notice = "End of track. " + GameplayHorizontalKeys + " takes this floor's rail. "
-                    + GameplayConfirmKey + " stops. You can also reverse.";
+                    + "Reverse or switch tracks to find the next passenger.";
         }
 
         static bool ReachedTutorialTarget(float before, float after, float target)
@@ -717,8 +739,6 @@ namespace CrazyElevator.Managers
     {
         // State owned by this part of the prototype.
         float travelDuration;
-        const float LowestFloorDoorTime = 8f;
-        const float HighestFloorDoorTime = 3.2f;
         float arrivalImpact;
         float travelShakeBlend;
         Vector3 cameraHome;
@@ -782,21 +802,11 @@ namespace CrazyElevator.Managers
         {
             doors = Mathf.Clamp01(openness);
             if (leftDoor == null || rightDoor == null) return;
-            float front = phase == Phase.Intro ? doors : boardingDoorOpenness[(int)BoardingDoor.Front];
+            float front = phase == Phase.Intro ? doors : boardingDoorOpenness;
             leftDoor.localPosition = sceneView.leftDoorClosed + Vector3.left * (front * sceneView.doorTravel);
             rightDoor.localPosition = sceneView.rightDoorClosed + Vector3.right * (front * sceneView.doorTravel);
             leftDoor.gameObject.SetActive(front < .98f); rightDoor.gameObject.SetActive(front < .98f);
-            SetSideBoardingDoor(sceneView.leftSideDoor, sceneView.leftSideDoorClosed, BoardingDoor.Left);
-            SetSideBoardingDoor(sceneView.rightSideDoor, sceneView.rightSideDoorClosed, BoardingDoor.Right);
             UpdateBoardingDoorFrames();
-        }
-
-        void SetSideBoardingDoor(Transform panel, Vector3 closed, BoardingDoor door)
-        {
-            if (panel == null) return;
-            float open = boardingDoorOpenness[(int)door];
-            panel.localPosition = closed + Vector3.up * (open * sceneView.sideDoorTravel);
-            panel.gameObject.SetActive(open < .98f);
         }
 
         // Show each passing floor with a small pulse.
@@ -871,60 +881,15 @@ namespace CrazyElevator.Managers
             }
         }
 
-        // Close manually without choosing a stop.
-        void CloseWithoutDestination()
-        {
-            if (phase != Phase.Boarding) return;
-            selectedFloor = -1; destination = -1; RefreshFloorButtons();
-            CloseRequestedBoardingDoors();
-            phase = Phase.Closing; phaseTime = 0; SetControlStatus("CLOSING"); Play(click);
-        }
-
-        // Prefer onboard destinations, otherwise choose a nearby floor.
-        int AutomaticNextFloor()
-        {
-            var riderStops = new List<int>();
-            foreach (var rider in round.Riders)
-            {
-                if (!round.Owns(rider) || round.AtDestination(rider)) continue;
-                if (!riderStops.Contains(rider.Destination)) riderStops.Add(rider.Destination);
-            }
-            if (riderStops.Count > 0)
-                return riderStops[Random.Range(0, riderStops.Count)];
-
-            // With an empty car, stay local rather than jumping across the
-            // whole building. The small random window makes an unattended
-            // elevator feel alive while keeping the next queue reachable.
-            var nearby = new List<int>();
-            for (int distance = 1; distance <= 3; distance++)
-            {
-                int above = round.Floor + distance;
-                int below = round.Floor - distance;
-                if (above <= MaxTravelFloor) nearby.Add(above);
-                if (below >= MinTravelFloor) nearby.Add(below);
-            }
-            return nearby.Count > 0 ? nearby[Random.Range(0, nearby.Count)] : MinTravelFloor;
-        }
-
-        // Choose a stop when boarding time runs out.
+        // Doors close automatically when boarding and passenger transfers are done.
         void AutoDepartAfterTimeout()
         {
-            if (phase != Phase.Boarding) return;
-            int next = AutomaticNextFloor();
-            selectedFloor = next; destination = next; RefreshFloorButtons();
-            CloseRequestedBoardingDoors();
-            phase = Phase.Closing; phaseTime = 0;
-            SetControlStatus("AUTO " + ElevatorRound.FloorNumber(next)); Play(click);
-            notice = "Doors timed out. Continuing to " + FloorNames[next] + ".";
+            if (phase != Phase.Boarding || MenuManager.TutorialActive && IsNpc) return;
+            if (IsNpc) NpcChooseFloor();
+            else CloseAndTravel();
         }
 
-        // Higher floors give less boarding time.
-        float BoardingDurationAtCurrentFloor()
-        {
-            if (round == null || ElevatorRound.Floors <= 1) return LowestFloorDoorTime;
-            float floorProgress = Mathf.Clamp01(round.Floor / (float)(ElevatorRound.Floors - 1));
-            return Mathf.Lerp(LowestFloorDoorTime, HighestFloorDoorTime, floorProgress);
-        }
+        float BoardingDurationAtCurrentFloor() => AutomaticBoardingSeconds;
 
         // Apply missed-stop penalties, then begin travel.
         void StartMoving()
@@ -992,7 +957,6 @@ namespace CrazyElevator.Managers
             public Quaternion rotation;
             public float time, pathLength;
             public bool gentle;
-            public BoardingDoor entryDoor;
         }
 
         void SyncWorldFloorBands()
@@ -1014,7 +978,7 @@ namespace CrazyElevator.Managers
         bool FriendlyInterior => BandForFloor(round != null ? round.Floor : 0) != WorldBand.Water;
         bool OfficeInterior => BandForFloor(round != null ? round.Floor : 0) == WorldBand.Office;
         bool PersonaBusy => boardingTransfers.Count > 0 || exiting.Count > 0 || HandymanRepairActive;
-        float PersonaExitDuration => FriendlyInterior ? 1.35f : .78f;
+        float PersonaExitDuration => FriendlyInterior ? .32f : .3f;
 
         void InitializeExtendedInterior()
         {
@@ -1329,9 +1293,8 @@ namespace CrazyElevator.Managers
                 mouseGui.x -= view.x;
                 mouseGui.y -= view.y;
             }
-            GetMouseControlRects(out var mouseUp, out var mouseDown, out var mouseStop,
-                out var mouseClose, out var mouseKickout, out var mouseRepair);
-            bool confirm = input.ConfirmPressed && encounterConfirmationConsumedFrame != Time.frameCount;
+            GetMouseControlRects(out var mouseUp, out var mouseDown, out _,
+                out _, out var mouseKickout, out var mouseRepair);
             if (phase == Phase.Moving)
             {
                 float horizontal = input.Move.x;
@@ -1343,16 +1306,9 @@ namespace CrazyElevator.Managers
                 // A/D queues a turn onto the next floor rail; W/S onto the next track.
                 ReadRouteInput(horizontal, vertical, boost);
                 SetTravelInput(OnFloorRail ? 0f : vertical, boost);
-                bool mouseStopPressed = mouse != null && mouse.leftButton.wasPressedThisFrame && mouseStop.Contains(mouseGui);
-                if (confirm || mouseStopPressed) RequestFloorStop();
                 return;
             }
             if (phase != Phase.Boarding) return;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame && mouseClose.Contains(mouseGui))
-            { CloseAndTravel(); return; }
-            if (input.CloseDoorsPressed && encounterConfirmationConsumedFrame != Time.frameCount)
-            { CloseAndTravel(); return; }
-            if (ReadDoorClick(input)) return;
             if (input.KickoutPressed) { KickoutSelectedPublic(); return; }
             if (HasSelectedBoardedPassenger && mouse != null
                 && mouse.leftButton.wasPressedThisFrame && mouseKickout.Contains(mouseGui))
@@ -1374,14 +1330,8 @@ namespace CrazyElevator.Managers
 
         void BoardPassengerWithPersona(Rider rider)
         {
-            if (TryGetOpenBoardingDoor(rider, out BoardingDoor entryDoor))
-                BoardPassengerWithPersona(rider, entryDoor);
-        }
-
-        void BoardPassengerWithPersona(Rider rider, BoardingDoor entryDoor)
-        {
-            if (!CanBoardAutomatically(rider) || !figures.TryGetValue(rider, out var figure)) return;
-            if (!boardingDoorOpen[(int)entryDoor] || !CanBoardThroughDoor(rider, entryDoor)) return;
+            if (!boardingDoorOpen || !CanBoardAutomatically(rider)
+                || !figures.TryGetValue(rider, out var figure)) return;
             if (!round.HasCapacityFor(rider))
             {
                 int available = Mathf.Max(0, ElevatorRound.Capacity - round.Load);
@@ -1401,7 +1351,7 @@ namespace CrazyElevator.Managers
                 PlayPassengerBoardingVoice(rider);
                 cabinPositions[rider] = spot;
                 RememberCabinTileRun(rider, spot);
-                BeginPersonaBoard(rider, figure.localPosition, spot, entryDoor);
+                BeginPersonaBoard(rider, figure.localPosition, spot);
                 IntroduceBoardedPassenger(rider);
                 Match?.PassengerBoarded(this, rider);
                 notice = FriendlyInterior ? "Come on in. I'll give you a hand!" : "In you go! Cough... salt water in my gears again.";
@@ -1414,20 +1364,19 @@ namespace CrazyElevator.Managers
             Play(buzz);
         }
 
-        void BeginPersonaBoard(Rider rider, Vector3 start, Vector3 target, BoardingDoor entryDoor)
+        void BeginPersonaBoard(Rider rider, Vector3 start, Vector3 target)
         {
             if (!extendedInterior || !figures.TryGetValue(rider, out var figure)) return;
-            Vector3 doorway = BoardingDoorThreshold(entryDoor);
-            Vector3 outward = BoardingDoorOutward(entryDoor);
+            Vector3 doorway = FrontDoorThreshold();
             float clearance = PartyRadius(rider) + .22f;
             var transfer = new InteriorTransfer
             {
-                start = start, outsideDoor = doorway + outward * clearance,
-                insideDoor = doorway - outward * clearance, target = target,
+                start = start, outsideDoor = doorway + Vector3.back * clearance,
+                insideDoor = doorway + Vector3.forward * clearance, target = target,
                 scale = figure.localScale, targetScale = figure.localScale,
-                rotation = figure.localRotation, gentle = FriendlyInterior, entryDoor = entryDoor
+                rotation = figure.localRotation, gentle = FriendlyInterior
             };
-            transfer.path = BoardingPath(start, transfer.outsideDoor, transfer.insideDoor, target, entryDoor);
+            transfer.path = new[] { start, transfer.outsideDoor, transfer.insideDoor, target };
             for (int point = 1; point < transfer.path.Length; point++)
                 transfer.pathLength += Vector3.Distance(transfer.path[point - 1], transfer.path[point]);
             boardingTransfers[rider] = transfer;
@@ -1440,7 +1389,7 @@ namespace CrazyElevator.Managers
         {
             if (!boardingTransfers.TryGetValue(rider, out var transfer)) return false;
             transfer.time += dt / PassengerBoardingSeconds;
-            // Preserve the personality hop, but carry it along the selected
+            // Preserve the personality hop, but carry it along the front
             // doorway's approach and crossing instead of cutting through a wall.
             ElevatorPersonaRig.PassengerPose(Vector3.zero, Vector3.forward, transfer.time, transfer.gentle,
                 out Vector3 pose, out float lean, out float squash);
@@ -1463,28 +1412,6 @@ namespace CrazyElevator.Managers
                 if (persona) persona.RestHands();
             }
             return true;
-        }
-
-        Vector3[] BoardingPath(Vector3 start, Vector3 outside, Vector3 inside, Vector3 target, BoardingDoor door)
-        {
-            ElevatorManager other = Match == null ? null : Match.player == this ? Match.Rival : Match.player;
-            if (door != BoardingDoor.Front && other != null && other.stage != null)
-            {
-                Vector3 otherCentre = stage.InverseTransformPoint(other.stage.TransformPoint(new Vector3(0f, .12f, 2.58f)));
-                bool blocked = Mathf.Abs(otherCentre.y - start.y) < 3f
-                    && Mathf.Abs(otherCentre.z - outside.z) < 3f
-                    && otherCentre.x > Mathf.Min(start.x, outside.x)
-                    && otherCentre.x < Mathf.Max(start.x, outside.x);
-                if (blocked)
-                {
-                    // Walk in front of the other car, then approach this side's
-                    // opening through the gap between cars instead of its cabin.
-                    float front = BoardingDoorThreshold(BoardingDoor.Front).z - 1.3f;
-                    return new[] { start, new Vector3(start.x, .12f, front),
-                        new Vector3(outside.x, .12f, front), outside, inside, target };
-                }
-            }
-            return new[] { start, outside, inside, target };
         }
 
         static Vector3 BoardingPathPosition(InteriorTransfer transfer, float progress)
@@ -1522,16 +1449,18 @@ namespace CrazyElevator.Managers
             {
                 Panel(new Rect(12, 42, 550, 153), new Color(Ink.r, Ink.g, Ink.b, .92f));
                 string status = phase == Phase.Opening ? "DOORS OPENING" : phase == Phase.Docking ? "DOCKING AT FLOOR " + ElevatorRound.FloorNumber(destination)
-                    : OnFloorRail ? (railVelocity >= 0 ? "GOING RIGHT" : "GOING LEFT") + "  /  FLOOR " + ElevatorRound.FloorNumber(railFloor)
+                    : OnFloorRail ? (Mathf.Abs(railVelocity) < .05f ? "STOPPED" : railVelocity >= 0 ? "GOING RIGHT" : "GOING LEFT") + "  /  FLOOR " + ElevatorRound.FloorNumber(railFloor)
+                    : Mathf.Abs(travelVelocity) < .05f ? "STOPPED  /  FLOOR " + ElevatorRound.FloorNumber(NearbyFloor)
                     : (travelVelocity >= 0 ? "GOING UP" : "GOING DOWN") + "  /  " + (travelFloor % ElevatorRound.FloorsPerDimension + 1f).ToString("0.0");
                 Label(new Rect(24, 49, 500, 30), status, large);
                 string moveHint = phase == Phase.Moving
-                    ? GameplayConfirmKey + " to stop at floor " + ElevatorRound.FloorNumber(GlideStopFloor())
+                    ? "Hold " + GameplayVerticalKeys + " to move · release to brake"
                     : "Hold " + GameplayVerticalKeys + " to move";
                 Label(new Rect(24, 84, 500, 28), moveHint, body);
                 Label(new Rect(24, 112, 500, 24), WorldName(travelFloor), small);
                 bool accelerating = OnFloorRail ? railBoost : boostHeld && boostAxis != 0;
-                Label(new Rect(24, 137, 525, 24), RouteSpeed.ToString("0.00") + " floors/s  |  " + (accelerating ? "ACCELERATING" : "COASTING"), body);
+                string movement = RouteSpeed < .05f ? "STOPPED" : accelerating ? "BOOSTING" : "MOVING";
+                Label(new Rect(24, 137, 525, 24), RouteSpeed.ToString("0.00") + " floors/s  |  " + movement, body);
                 Label(new Rect(24, 164, 525, 24), ImpairmentDescription, small);
             }
             else if (!compactTopHud)
@@ -1548,14 +1477,14 @@ namespace CrazyElevator.Managers
             if (DisplayBuildingView)
             {
                 prompt = Match != null
-                    ? GameplayHorizontalKeys + " SWITCH TRACK   ·   STOP NEAR A FLOOR"
-                    : "STOP NEAR A FLOOR   ·   HOLD DIRECTION TO BUILD SPEED";
-                footerKey = GameplayConfirmKey;
+                    ? "HOLD " + GameplayVerticalKeys + " TO MOVE   ·   " + GameplayHorizontalKeys + " SWITCH TRACK"
+                    : "HOLD DIRECTION TO MOVE   ·   RELEASE TO BRAKE";
+                footerKey = null;
             }
             else if (selectedRider == null)
             {
-                prompt = "OPEN DOORS   ·   AUTO BOARD";
-                footerKey = GameplayDoorKeys;
+                prompt = "DOORS AUTO-OPEN, BOARD, AND CLOSE";
+                footerKey = null;
             }
             else
             {
@@ -1661,6 +1590,12 @@ namespace CrazyElevator.Managers
             return Mathf.MoveTowards(velocity, direction * CruiseSpeed, acceleration * dt);
         }
 
+        float EaseTowardStop(float velocity, float dt)
+        {
+            float braking = Mathf.Max(CurrentAcceleration * 1.8f, CruiseSpeed * 2.5f);
+            return Mathf.MoveTowards(velocity, 0f, braking * dt);
+        }
+
         [Header("Passenger data")]
         public PassengerCatalog passengerCatalog;
 
@@ -1688,7 +1623,6 @@ namespace CrazyElevator.Managers
             }
             ExpandProgressionRoster(result);
             result.ConfigureDimension(GameManager.Instance != null ? GameManager.Instance.ActiveDimension : 0);
-            result.StopOpen = StopReachable;
             result.CenterStopsOnly = MenuManager.TutorialActive;
             result.AssignStops();
             result.AssignBoardingDoors();
@@ -1966,6 +1900,7 @@ namespace CrazyElevator.Managers
                 carLocal += new Vector3(Mathf.Sin(elapsed * 39f) * .17f,
                     Mathf.Sin(elapsed * 51f) * .10f, 0f) * bouncerImpact;
             }
+            ApplyCarSquash(ref carLocal, dt);
             exteriorCar.localPosition = carLocal;
             exteriorCar.localRotation = CrazyTravelLocalRotation(travelFloor, collisionKick);
             if (!sceneView.autoFrameCabin)
@@ -2032,6 +1967,9 @@ namespace CrazyElevator.Managers
             if (!DisplayBuildingView || !exteriorCamera) return;
             bool sharedShaft = Match != null && Match.SharedShaftView;
             DrawSpeedLines();
+            if (!sharedShaft)
+                DrawWarpFeedback(exteriorCamera, Match != null ? Match.ShaftViewRect(Seat)
+                    : new Rect(0, 0, Screen.width, Screen.height));
             if (!sharedShaft || Seat == 0) DrawWorldEventCue();
             if (!MenuManager.TutorialActive)
             {
@@ -2176,11 +2114,7 @@ namespace CrazyElevator.Managers
         }
 
         AudioClip ThemeForBand(WorldBand band)
-        {
-            if (band == WorldBand.Candy) return MusicManager.Instance.ThemeAt(1) ?? groove;
-            if (band == WorldBand.Water) return MusicManager.Instance.ThemeAt(2) ?? groove;
-            return MusicManager.Instance.ThemeAt(0) ?? groove;
-        }
+            => MusicManager.Instance.RoundThemeAt((int)band) ?? groove;
 
         public void BeginPreRoundMusic()
         {
@@ -2196,6 +2130,8 @@ namespace CrazyElevator.Managers
         void PlayPassengerBoardingVoice(Rider rider)
         {
             if (rider == null) return;
+            JuiceBoarding(rider);
+            if (SfxManager.Instance?.PlayPassengerVoice(rider.Kind, IsNpc ? .38f : .65f) == true) return;
             if (rider.Kind == "CLOWN" || rider.HasFeature(PassengerFeature.SpeedBoost))
             {
                 SfxManager.Instance?.PlaySfx(clownTalkingSfx);
@@ -2361,6 +2297,7 @@ namespace CrazyElevator.Managers
 
         void PlayDeliveryReaction(Rider rider, OffboardResult result, int points)
         {
+            JuiceDelivery(result, points, deliveryCombo);
             if (result == OffboardResult.WrongFloor)
             {
                 Play(NextAuthoredClip(kickOutSfx01, kickOutSfx02, ref kickOutSfxIndex, kickWhoosh), .9f);
@@ -2369,6 +2306,8 @@ namespace CrazyElevator.Managers
 
             if (result == OffboardResult.Happy && points > 0)
             {
+                if (Seat == 1 && SfxManager.Instance?.PlaySecondSeatCheer(happyDeliverySfxIndex++,
+                    IsNpc ? .42f : deliveryCombo > 1 ? .86f : .72f) == true) return;
                 Play(NextAuthoredClip(happyDeliverySfx01, happyDeliverySfx02,
                     ref happyDeliverySfxIndex, chime), deliveryCombo > 1 ? 1.05f : .9f);
                 if (rider != null && rider.Kind == "ELDERLY") Play(grandmaSfx, .72f);
@@ -2400,6 +2339,7 @@ namespace CrazyElevator.Managers
         void OnDestroy()
         {
             ReleaseAbilityIntro();
+            ReleaseJuice();
             ReleaseCabinPreview();
             ReleaseEncounterPreview();
             foreach (var finish in passengerFinishes.Values) Destroy(finish);
@@ -2523,6 +2463,7 @@ namespace CrazyElevator.Managers
         public void BeginRoundCountdown()
         {
             countdownTime = 0f;
+            lastCountdownNumber = 0;
             roundStartMusicTransitionRequested = false;
             phase = Phase.Countdown;
             phaseTime = 0f;
@@ -2697,7 +2638,7 @@ namespace CrazyElevator.Managers
                 if (rider.Boarded || rider.Resolved || !round.IsOffered(rider) || rider.Arrival > 0) continue;
                 if (!HasBoardingSpace(rider)) continue;
                 // CPU chooses a door too; the same automatic queue does the pickup.
-                OpenBoardingDoor(ClosestBoardingDoor(rider));
+                OpenBoardingDoor(BoardingDoor.Front);
                 return true;
             }
             return false;

@@ -387,11 +387,8 @@ namespace CrazyElevator.Managers
             switch (step)
             {
                 case 0:
-                    return actor.HasChosenBoardingDoor;
+                    return actor.CurrentPassengers.Count >= ElevatorRound.PracticePassengersPerSeat;
                 case 1:
-                    return actor.OpenBoardingDoorCount == 3
-                        && actor.CurrentPassengers.Count >= ElevatorRound.PracticePassengersPerSeat;
-                case 2:
                     return actor.TravelStartCount > tutorialTravelStartBaseline[index];
                 // Movement progress is gathered throughout the lesson transition.
                 case 3:
@@ -490,6 +487,8 @@ namespace CrazyElevator.Managers
             int nextStep = step + 1;
             if (step == 3)
                 nextStep = OppositeMovementStep;
+            else if (step == 1)
+                nextStep = 3;
             else if (step == OppositeMovementStep)
                 nextStep = actor.Match != null ? LateralTravelStep : 4;
             else if (step == LateralTravelStep)
@@ -501,11 +500,12 @@ namespace CrazyElevator.Managers
             tutorialBoostCompleted[index] = false;
             tutorialStopCompleted[index] = false;
             if (nextStep == 1)
-                tutorialTargetFloor[index] = actor.SelectedPassengerDestination;
-            // The stop target must belong to someone actually aboard, so they get off there.
-            if (nextStep == 2 && (tutorialTargetFloor[index] < 0
-                    || !TutorialHasPassengerFor(actor, tutorialTargetFloor[index])))
+                tutorialTravelStartBaseline[index] = actor.TravelStartCount;
+            if (nextStep == 5)
+            {
                 tutorialTargetFloor[index] = FindTutorialPassengerFloor(actor);
+                tutorialFloorStopBaseline[index] = actor.FloorStopCount;
+            }
             if (nextStep == 7)
             {
                 tutorialKickBaseline[index] = actor.KickoutCount;
@@ -537,14 +537,35 @@ namespace CrazyElevator.Managers
         public static bool TutorialAllowsStopAt(ElevatorManager actor, int floor, int stop)
         {
             MenuManager menu = Current;
-            InputManager input = InputManager.Instance;
-            if (menu == null || !menu.tutorialActive || actor == null || input == null) return true;
-            int index = System.Array.IndexOf(menu.tutorialActors, actor);
-            if (index < 0 || input.GetTutorialInputMode(actor.Seat) != InputManager.TutorialInputMode.Stop)
-                return true;
-            int target = menu.tutorialTargetFloor[index];
+            if (menu == null || !menu.tutorialActive || actor == null
+                || !TryGetTutorialStopFloor(actor, out int target)) return true;
             return stop == ElevatorRound.CenterStop
                 && (target >= 0 ? floor == target : TutorialHasPassengerFor(actor, floor));
+        }
+
+        public static bool TutorialCanAutoStopAt(ElevatorManager actor, int floor, int stop)
+        {
+            if (!TutorialActive || actor == null) return true;
+            if (!TryGetTutorialStopFloor(actor, out int target)) return false;
+            return floor == target && stop == ElevatorRound.CenterStop;
+        }
+
+        public static bool TutorialAllowsAutoBoarding(ElevatorManager actor)
+            => TutorialActorOnCard(actor, 0, 1);
+
+        public static bool TutorialAllowsAutoDeparture(ElevatorManager actor)
+            => TutorialActorOnCard(actor, 1);
+
+        static bool TutorialActorOnCard(ElevatorManager actor, int firstStep, int secondStep = -1)
+        {
+            if (!TutorialActive) return true;
+            MenuManager menu = Current;
+            if (menu == null || actor == null) return false;
+            int index = System.Array.IndexOf(menu.tutorialActors, actor);
+            if (index < 0) return false;
+            int step = menu.tutorialCardMotions[index] == TutorialCardMotion.Exiting
+                ? menu.tutorialNextSteps[index] : menu.tutorialSteps[index];
+            return step == firstStep || step == secondStep;
         }
 
         int FindTutorialPassengerFloor(ElevatorManager actor)
@@ -595,14 +616,13 @@ namespace CrazyElevator.Managers
         {
             switch (step)
             {
-                case 0: return InputManager.TutorialInputMode.OpenDoor;
-                case 1: return InputManager.TutorialInputMode.BoardPassengers;
-                case 2: return InputManager.TutorialInputMode.CloseDoors;
+                case 0: return InputManager.TutorialInputMode.Free;
+                case 1: return InputManager.TutorialInputMode.Move;
                 case 3:
                 case OppositeMovementStep:
                 case LateralTravelStep: return InputManager.TutorialInputMode.Move;
                 case 4: return InputManager.TutorialInputMode.Boost;
-                case 5: return InputManager.TutorialInputMode.Stop;
+                case 5: return InputManager.TutorialInputMode.Move;
                 case 6: return InputManager.TutorialInputMode.SelectPassenger;
                 case 7: return InputManager.TutorialInputMode.Kickout;
                 default: return InputManager.TutorialInputMode.Free;
@@ -885,13 +905,12 @@ namespace CrazyElevator.Managers
             switch (step)
             {
                 case -1: return "PRACTICE SHIFT";
-                case 0: return "OPEN A DOOR";
-                case 1: return "OPEN ALL 3 DOORS";
-                case 2: return "CLOSE & GO";
+                case 0: return "AUTO BOARDING";
+                case 1: return "AUTO DEPARTURE";
                 case 3: case OppositeMovementStep: return "MOVE THE ELEVATOR";
                 case LateralTravelStep: return "MOVE SIDEWAYS";
                 case 4: return "BOOST";
-                case 5: return "STOP";
+                case 5: return "AUTO STOP";
                 case 6: return "DROP-OFF";
                 case 7: return "KICK";
                 case 8: return tutorialCollisionHitConfirmed ? "NICE HIT!" : "BUMP YOUR RIVAL";
@@ -911,14 +930,14 @@ namespace CrazyElevator.Managers
             ElevatorManager actor = tutorialActors[index];
             switch (step)
             {
-                case 0: return "Tap to open";
-                case 1: return "Passengers are boarding…";
-                case 2: return "Press to leave";
+                case 0: return "Doors open. Passengers board automatically.";
+                case 1: return "Doors close and travel begins automatically.";
                 case 3: case OppositeMovementStep: return "Hold to move";
                 case 4: return "Hold both to boost";
                 case 5:
-                    if (actor.TutorialStopInProgress) return "Doors opening…";
-                    return TutorialStopDirection(index) == 0 ? "Press to stop here" : "Hold to steer";
+                    if (actor.TutorialStopInProgress) return "Doors open automatically.";
+                    return TutorialStopDirection(index) == 0
+                        ? "The elevator stops and opens the doors." : "Steer to the highlighted floor.";
                 case 6: return "Riders get off on their own";
                 case 7: return actor.HasSelectedBoardedPassenger ? "Press to kick" : "Select the highlighted rider";
                 case LateralTravelStep:
@@ -1035,9 +1054,9 @@ namespace CrazyElevator.Managers
             DrawTutorialText(new Rect(card.x + 14f, card.y + 33f, card.width - 28f, 42f),
                 heading, cardTitle, 34, MenuPresentation.Paper);
 
-            int doorSlot = actor.TutorialSuggestedDoorSlot(0);
-            bool passive = step == 6 || step == 1 && actor.OpenBoardingDoorCount == 3
-                || step == 5 && actor.TutorialStopInProgress || collision && tutorialCollisionHitConfirmed;
+            bool passive = step == 0 || step == 1 || step == 6
+                || step == 5 && (TutorialStopDirection(index) == 0 || actor.TutorialStopInProgress)
+                || collision && tutorialCollisionHitConfirmed;
             string label = TutorialActionLabel(step, index);
             Rect row = new Rect(card.x + 14f, card.y + 79f, card.width - 28f, 43f);
             if (passive)
@@ -1047,21 +1066,7 @@ namespace CrazyElevator.Managers
             }
 
             bool keyboard = TutorialUsesKeyboard(actor.Seat);
-            if (step == 1)
-            {
-                // Show the real open doors so the player can tell which door remains.
-                for (int slot = 0; slot < 3; slot++)
-                {
-                    bool open = actor.TutorialDoorOpen(slot);
-                    string doorKey = TutorialExampleKey(1, keyboard ? actor.Seat : 1, index, slot);
-                    Rect key = new Rect(row.center.x - 157f + slot * 106f, row.y, 98f, row.height);
-                    if (!keyboard) doorKey = "STICK " + doorKey;
-                    DrawTutorialInputCap(key, open ? "OPEN" : doorKey, accent, !open && slot == doorSlot, open);
-                }
-                return;
-            }
-
-            string keyText = TutorialActionKey(step, index, doorSlot, keyboard);
+            string keyText = TutorialActionKey(step, index, keyboard);
             float keyWidth = keyText.Length > 9 ? 166f : keyText.Length > 2 ? 128f : 53f;
             float labelWidth = Mathf.Min(270f, row.width - keyWidth - 14f);
             float x = row.center.x - (keyWidth + 14f + labelWidth) * .5f;
@@ -1071,17 +1076,16 @@ namespace CrazyElevator.Managers
                 label, body, 23, MenuPresentation.Paper, TextAnchor.MiddleLeft);
         }
 
-        string TutorialActionKey(int step, int index, int doorSlot, bool keyboard)
+        string TutorialActionKey(int step, int index, bool keyboard)
         {
             ElevatorManager actor = tutorialActors[index];
             if (step == 7 && !actor.HasSelectedBoardedPassenger)
                 return keyboard ? "CLICK RIDER" : "STICK";
             if (step == 4 || step == 8)
                 return !keyboard ? "STICK ↑ + LB" : actor.Seat == 0 ? "W + SHIFT" : "↑ + R SHIFT";
-            if (keyboard) return TutorialExampleKey(step, actor.Seat, index, doorSlot);
-            if (step == 2 || step == 5 && TutorialStopDirection(index) == 0) return "A";
+            if (keyboard) return TutorialExampleKey(step, actor.Seat, index);
             if (step == 7) return "B";
-            return "STICK " + TutorialExampleKey(step, 1, index, doorSlot);
+            return "STICK " + TutorialExampleKey(step, 1, index);
         }
 
         void DrawTutorialProgress(Rect card, int step, bool collision, bool hasRival, Color accent)
@@ -1128,11 +1132,8 @@ namespace CrazyElevator.Managers
             MenuPresentation.Label(rect, content, style, color);
         }
 
-        string TutorialExampleKey(int step, int seat, int index, int doorSlot)
+        string TutorialExampleKey(int step, int seat, int index)
         {
-            if (step == 0 || step == 1)
-                return seat == 1 ? new[] { "←", "↑", "→" }[doorSlot]
-                    : new[] { "A", "W", "D" }[doorSlot];
             if (step == 3 || step == OppositeMovementStep)
                 return TutorialMovementDirection(index, step) > 0
                     ? (seat == 1 ? "↑" : "W") : (seat == 1 ? "↓" : "S");
@@ -1163,11 +1164,12 @@ namespace CrazyElevator.Managers
         string TutorialStopInstruction(int index)
         {
             ElevatorManager actor = tutorialActors[index];
-            if (actor.TutorialStopInProgress) return "STOPPING";
+            if (actor.TutorialStopInProgress)
+                return "ARRIVING AT FLOOR " + ElevatorRound.FloorNumber(tutorialTargetFloor[index]);
             int direction = TutorialStopDirection(index);
             if (Mathf.Abs(direction) == 2) return "GO TO THE SHAFT";
             string action = direction > 0 ? "GO UP TO FLOOR "
-                : direction < 0 ? "GO DOWN TO FLOOR " : "STOP AT FLOOR ";
+                : direction < 0 ? "GO DOWN TO FLOOR " : "AUTO STOP AT FLOOR ";
             return action + ElevatorRound.FloorNumber(tutorialTargetFloor[index]);
         }
 

@@ -606,15 +606,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6313950730235690371, guid: e8f4cc3b1df157fbaa48b984d6670fb4, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.45
+      value: 0.65
       objectReference: {fileID: 0}
     - target: {fileID: 6313950730235690371, guid: e8f4cc3b1df157fbaa48b984d6670fb4, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.45
+      value: 0.65
       objectReference: {fileID: 0}
     - target: {fileID: 6313950730235690371, guid: e8f4cc3b1df157fbaa48b984d6670fb4, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.45
+      value: 0.65
       objectReference: {fileID: 0}
     - target: {fileID: 6313950730235690371, guid: e8f4cc3b1df157fbaa48b984d6670fb4, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x

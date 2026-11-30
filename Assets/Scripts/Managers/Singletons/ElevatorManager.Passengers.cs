@@ -10,110 +10,63 @@ namespace CrazyElevator.Managers
     public sealed partial class ElevatorManager
     {
         readonly Dictionary<Rider, Vector3> cabinPositions = new Dictionary<Rider, Vector3>();
-        BoardingDoor selectedBoardingDoor = BoardingDoor.Front;
-        readonly bool[] boardingDoorOpen = new bool[3];
-        int nextAutoBoardDoor;
-        bool hasChosenBoardingDoor;
+        bool boardingDoorOpen;
         float autoBoardWait;
-        readonly float[] boardingDoorOpenness = new float[3];
+        float boardingDoorOpenness;
         readonly Dictionary<Renderer, MaterialPropertyBlock> doorFrameMaterials = new Dictionary<Renderer, MaterialPropertyBlock>();
         MaterialPropertyBlock doorFrameTint;
         readonly Dictionary<Material, Material> passengerFinishes = new Dictionary<Material, Material>();
 
-        public bool HasChosenBoardingDoor => hasChosenBoardingDoor;
-        public bool TutorialDoorOpen(int slot) => boardingDoorOpen[(int)BoardingDoorAtScreenSlot(slot)];
-        public int OpenBoardingDoorCount
-        {
-            get
-            {
-                int count = 0;
-                foreach (bool open in boardingDoorOpen)
-                    if (open) count++;
-                return count;
-            }
-        }
-
-        // The tutorial demonstrates a closed door that can serve a waiting
-        // rider. Input remains free: the player can choose any door.
-        public int TutorialSuggestedDoorSlot(int example)
-        {
-            if (round == null) return 1;
-            for (int pass = 0; pass < 2; pass++)
-                for (int offset = 0; offset < 3; offset++)
-                {
-                    int slot = (example + offset) % 3;
-                    BoardingDoor door = BoardingDoorAtScreenSlot(slot);
-                    if (boardingDoorOpen[(int)door]) continue;
-                    if (pass == 1) return slot;
-                    foreach (Rider rider in round.Riders)
-                        if (round.IsOffered(rider) && CanBoardThroughDoor(rider, door)) return slot;
-                }
-            return 1;
-        }
-
         public void OpenBoardingDoor(BoardingDoor door)
         {
-            if (phase != Phase.Boarding || round == null || round.Finished) return;
-            if ((int)door < 0 || (int)door >= boardingDoorOpenness.Length) return;
-            if (hasChosenBoardingDoor && MenuManager.TutorialActive && InputManager.Instance != null
-                && InputManager.Instance.GetTutorialInputMode(Seat) == InputManager.TutorialInputMode.OpenDoor) return;
-            selectedBoardingDoor = door;
-            hasChosenBoardingDoor = true;
-            bool newlyOpened = !boardingDoorOpen[(int)door];
-            boardingDoorOpen[(int)door] = true;
-            if (newlyOpened) autoBoardWait = DoorAnimationSeconds;
+            if (door != BoardingDoor.Front || phase != Phase.Boarding || round == null || round.Finished)
+                return;
+            bool wasClosed = !boardingDoorOpen;
+            OpenFrontDoor();
             SelectRider(null);
-            notice = ((BoardingDoor)BoardingDoorScreenSlot(door)).ToString().ToUpperInvariant()
-                + " DOOR OPEN. Passengers board automatically.";
-            if (newlyOpened) Play(click);
+            if (wasClosed) Play(click);
         }
 
         void ResetBoardingDoors()
         {
-            selectedBoardingDoor = BoardingDoor.Front;
             CloseRequestedBoardingDoors();
-            nextAutoBoardDoor = 0;
-            hasChosenBoardingDoor = false;
             autoBoardWait = 0f;
-            System.Array.Clear(boardingDoorOpenness, 0, boardingDoorOpenness.Length);
+            boardingDoorOpenness = 0f;
         }
 
-        void OpenAllBoardingDoors()
+        void OpenFrontDoor()
         {
-            selectedBoardingDoor = BoardingDoor.Front;
-            hasChosenBoardingDoor = false;
-            for (int door = 0; door < boardingDoorOpen.Length; door++)
-                boardingDoorOpen[door] = true;
+            boardingDoorOpen = true;
             autoBoardWait = DoorAnimationSeconds;
         }
 
-        void CloseRequestedBoardingDoors()
-            => System.Array.Clear(boardingDoorOpen, 0, boardingDoorOpen.Length);
+        void CloseRequestedBoardingDoors() => boardingDoorOpen = false;
 
         void TickBoardingDoors(float dt)
         {
             bool atFloor = phase == Phase.Boarding || phase == Phase.Opening;
-            bool droppingOff = exiting.Count > 0;
-            if (atFloor && !droppingOff)
+            bool needed = atFloor && (boardingDoorOpen || exiting.Count > 0 || boardingTransfers.Count > 0);
+            if (atFloor && !needed)
                 foreach (Rider rider in round.Riders)
-                    if (round.Owns(rider) && round.AtDestination(rider)) { droppingOff = true; break; }
-            for (int door = 0; door < boardingDoorOpenness.Length; door++)
-            {
-                bool needed = atFloor && (boardingDoorOpen[door]
-                    || door == (int)BoardingDoor.Front && droppingOff);
-                // Finish crossing the threshold before shutting a previous door.
-                if (atFloor && !needed)
-                    foreach (InteriorTransfer transfer in boardingTransfers.Values)
-                        if ((int)transfer.entryDoor == door) { needed = true; break; }
-                boardingDoorOpenness[door] = Mathf.MoveTowards(boardingDoorOpenness[door],
-                    needed ? 1f : 0f, dt / DoorAnimationSeconds);
-            }
+                    if (round.Owns(rider) && round.AtDestination(rider)) { needed = true; break; }
+
+            boardingDoorOpenness = Mathf.MoveTowards(boardingDoorOpenness,
+                needed ? 1f : 0f, dt / DoorAnimationSeconds);
         }
 
         bool CanBoardAutomatically(Rider rider)
             => rider != null && phase == Phase.Boarding && !round.Finished
                 && round.IsOffered(rider) && rider.Arrival <= 0f
                 && figures.TryGetValue(rider, out var figure) && figure != null;
+
+        bool HasPendingPassengerArrivalAtCurrentStop()
+        {
+            if (round == null) return false;
+            foreach (Rider rider in round.Riders)
+                if (!rider.Boarded && !rider.Resolved && rider.Arrival > 0f
+                    && round.IsOffered(rider) && HasBoardingSpace(rider)) return true;
+            return false;
+        }
 
         // Automatic drop-offs can empty the practice cabin before the kick step.
         // Give that step one real selectable rider without changing live queues.
@@ -161,153 +114,33 @@ namespace CrazyElevator.Managers
 
         void TickAutoBoarding(float dt)
         {
-            if (phase != Phase.Boarding || PersonaBusy) return;
+            if (phase != Phase.Boarding && phase != Phase.Opening) return;
             bool practice = MenuManager.TutorialActive;
             InputManager input = InputManager.Instance;
-            if (practice && input != null)
-            {
-                InputManager.TutorialInputMode mode = input.GetTutorialInputMode(Seat);
-                if (input.IsTutorialInputLocked(Seat)
-                    || (mode != InputManager.TutorialInputMode.OpenDoor
-                        && mode != InputManager.TutorialInputMode.BoardPassengers)) return;
-            }
+            if (practice && (IsNpc || !MenuManager.TutorialAllowsAutoBoarding(this))) return;
+            if (practice && input != null && input.IsTutorialInputLocked(Seat)) return;
             autoBoardWait -= dt;
-            if (autoBoardWait > 0f) return;
+            if (phase != Phase.Boarding || PersonaBusy || autoBoardWait > 0f) return;
 
-            int entryDoor = -1;
-            Rider next = null;
-            for (int offset = 0; offset < boardingDoorOpen.Length; offset++)
+            if (!boardingDoorOpen || boardingDoorOpenness < .98f
+                || practice && CurrentPassengers.Count >= ElevatorRound.PracticePassengersPerSeat) return;
+
+            foreach (Rider rider in round.Riders)
             {
-                int door = (nextAutoBoardDoor + offset) % boardingDoorOpen.Length;
-                if (!boardingDoorOpen[door] || boardingDoorOpenness[door] < .98f) continue;
-                foreach (Rider rider in round.Riders)
-                {
-                    if (!round.IsOffered(rider)
-                        || !CanBoardThroughDoor(rider, (BoardingDoor)door)) continue;
-                    if (!CanBoardAutomatically(rider)) break;
-                    next = rider;
-                    entryDoor = door;
-                    break;
-                }
-                if (next != null) break;
-            }
-            if (next == null) return;
-
-            autoBoardWait = PassengerBoardingSeconds;
-            if (practice && CurrentPassengers.Count >= ElevatorRound.PracticePassengersPerSeat) return;
-            nextAutoBoardDoor = (entryDoor + 1) % boardingDoorOpen.Length;
-            // Each open door serves its own finite queue in turn.
-            if (!HasBoardingSpace(next))
-            {
-                notice = "NO ROOM FOR THIS PARTY. Choose another door or close & travel.";
-                ShowActionFeedback(round.HasCapacityFor(next) ? "NO OPEN TILES!" : "NO ROOM!", false);
-                return;
-            }
-            BoardPassengerWithPersona(next, (BoardingDoor)entryDoor);
-        }
-
-        Vector3 WaitingPositionInCabin(Rider rider)
-        {
-            ElevatorManager owner = WorldOwner;
-            if (owner.crowd.TryGetValue(rider, out CrowdFigure waiting) && waiting.Root != null)
-                return stage.InverseTransformPoint(waiting.Root.position);
-            return stage.InverseTransformPoint(owner.exteriorCar.parent.TransformPoint(WaitingWorldPosition(rider)));
-        }
-
-        BoardingDoor ClosestBoardingDoor(Rider rider)
-        {
-            Vector3 position = WaitingPositionInCabin(rider);
-            position.y = .12f;
-            BoardingDoor closest = BoardingDoor.Front;
-            float best = (position - BoardingDoorThreshold(closest)).sqrMagnitude;
-            for (int index = 0; index < 3; index++)
-            {
-                BoardingDoor door = (BoardingDoor)index;
-                float distance = (position - BoardingDoorThreshold(door)).sqrMagnitude;
-                if (distance >= best) continue;
-                closest = door;
-                best = distance;
-            }
-            return closest;
-        }
-
-        bool CanBoardThroughDoor(Rider rider, BoardingDoor door)
-        {
-            if (rider == null) return false;
-            Vector3 position = WaitingPositionInCabin(rider);
-            // Shared landings can lie at a corner of one of the two cars.
-            // That passenger may use either adjoining entrance, once in total.
-            if (position.z < BoardingDoorThreshold(BoardingDoor.Front).z - .25f)
-            {
-                if (position.x < sceneView.leftSideDoorClosed.x - .1f)
-                    return door == BoardingDoor.Front || door == BoardingDoor.Left;
-                if (position.x > sceneView.rightSideDoorClosed.x + .1f)
-                    return door == BoardingDoor.Front || door == BoardingDoor.Right;
-            }
-            return door == ClosestBoardingDoor(rider);
-        }
-
-        // Door names are authored in cabin space. Both views can look back
-        // across the cabin, so directional controls must follow screen space.
-        bool BoardingDoorOrderReversed
-        {
-            get
-            {
-                Camera camera = DisplayBuildingView ? exteriorCamera : eye;
-                return stage != null && camera != null
-                    && Vector3.Dot(stage.right, camera.transform.right) < 0f;
+                if (!CanBoardAutomatically(rider) || !HasBoardingSpace(rider)) continue;
+                autoBoardWait = PassengerBoardingSeconds;
+                BoardPassengerWithPersona(rider);
+                break;
             }
         }
 
-        int BoardingDoorScreenSlot(BoardingDoor door)
-            => BoardingDoorOrderReversed ? 2 - (int)door : (int)door;
-
-        BoardingDoor BoardingDoorAtScreenSlot(int slot)
-            => (BoardingDoor)(BoardingDoorOrderReversed ? 2 - slot : slot);
-
-        bool TryGetOpenBoardingDoor(Rider rider, out BoardingDoor door)
-        {
-            int preferred = (int)selectedBoardingDoor;
-            for (int offset = 0; offset < boardingDoorOpen.Length; offset++)
-            {
-                int candidate = (preferred + offset) % boardingDoorOpen.Length;
-                if (!boardingDoorOpen[candidate]
-                    || !CanBoardThroughDoor(rider, (BoardingDoor)candidate)) continue;
-                door = (BoardingDoor)candidate;
-                return true;
-            }
-            door = BoardingDoor.Front;
-            return false;
-        }
-
-        void ReadBoardingDoorSelection(InputManager.SeatInput input)
+        void ReadPassengerSelection(InputManager.SeatInput input)
         {
             if (phase != Phase.Boarding) return;
             Vector2 direction = input.Select;
-            if (input.BoardingLeftPressed || input.BoardingFrontPressed || input.BoardingRightPressed)
-            {
-                if (input.BoardingLeftPressed)
-                    HandleBoardingDoorPress(BoardingDoorAtScreenSlot(0));
-                if (input.BoardingFrontPressed)
-                    HandleBoardingDoorPress(BoardingDoor.Front);
-                if (input.BoardingRightPressed)
-                    HandleBoardingDoorPress(BoardingDoorAtScreenSlot(2));
-                lastSelectionDirection = direction;
-                return;
-            }
-
-            // Treat each axis independently so a diagonal stick press can
-            // open both matching entrances in the same frame.
-            int horizontal = BoardingAxis(direction.x);
-            int previousHorizontal = BoardingAxis(lastSelectionDirection.x);
-            if (horizontal != 0 && horizontal != previousHorizontal)
-                HandleBoardingDoorPress(BoardingDoorAtScreenSlot(horizontal < 0 ? 0 : 2));
-
             int vertical = BoardingAxis(direction.y);
             int previousVertical = BoardingAxis(lastSelectionDirection.y);
-            if (vertical > 0 && vertical != previousVertical)
-                HandleBoardingDoorPress(BoardingDoor.Front);
-            else if (vertical < 0 && vertical != previousVertical)
+            if (vertical < 0 && vertical != previousVertical)
                 SelectInDirection(Vector2.down);
 
             lastSelectionDirection = direction;
@@ -316,25 +149,17 @@ namespace CrazyElevator.Managers
         static int BoardingAxis(float value)
             => Mathf.Abs(value) < .55f ? 0 : value < 0f ? -1 : 1;
 
-        void HandleBoardingDoorPress(BoardingDoor door)
-        {
-            if (!boardingDoorOpen[(int)door]) OpenBoardingDoor(door);
-            else if (selectedRider != null) SelectRider(null);
-        }
-
         // Tint the authored doorway frames, leaving the transparent panels alone.
         void UpdateBoardingDoorFrames()
         {
             bool choosing = phase == Phase.Boarding && round != null && !round.Finished && !IsNpc;
-            TintBoardingDoorFrame(sceneView.leftDoorFrame, BoardingDoor.Left, choosing);
-            TintBoardingDoorFrame(sceneView.frontDoorFrame, BoardingDoor.Front, choosing);
-            TintBoardingDoorFrame(sceneView.rightDoorFrame, BoardingDoor.Right, choosing);
+            TintBoardingDoorFrame(sceneView.frontDoorFrame, choosing);
         }
 
-        void TintBoardingDoorFrame(Renderer[] frame, BoardingDoor door, bool choosing)
+        void TintBoardingDoorFrame(Renderer[] frame, bool choosing)
         {
             if (frame == null) return;
-            bool open = choosing && boardingDoorOpen[(int)door];
+            bool open = choosing && boardingDoorOpen;
             if (doorFrameTint == null) doorFrameTint = new MaterialPropertyBlock();
             foreach (Renderer renderer in frame)
             {
@@ -356,40 +181,6 @@ namespace CrazyElevator.Managers
             }
         }
 
-        // Use the closed doorway dimensions so an open entrance stays clickable.
-        bool TryPickBoardingDoor(Vector2 cursor, out BoardingDoor picked)
-        {
-            picked = BoardingDoor.Front;
-            if (phase != Phase.Boarding || eye == null || stage == null
-                || !eye.pixelRect.Contains(cursor) || PickHoveredRider(cursor) != null) return false;
-            Ray worldRay = eye.ScreenPointToRay(cursor);
-            Ray ray = new Ray(stage.InverseTransformPoint(worldRay.origin),
-                stage.InverseTransformVector(worldRay.direction));
-            float nearest = float.MaxValue;
-            for (int index = 0; index < 3; index++)
-            {
-                BoardingDoor door = (BoardingDoor)index;
-                Transform panel = door == BoardingDoor.Left ? sceneView.leftSideDoor
-                    : door == BoardingDoor.Right ? sceneView.rightSideDoor : leftDoor;
-                if (panel == null) continue;
-                Vector3 center = door == BoardingDoor.Left ? sceneView.leftSideDoorClosed
-                    : door == BoardingDoor.Right ? sceneView.rightSideDoorClosed
-                    : (sceneView.leftDoorClosed + sceneView.rightDoorClosed) * .5f;
-                Plane plane = new Plane(BoardingDoorOutward(door), center);
-                if (!plane.Raycast(ray, out float distance) || distance >= nearest) continue;
-                Vector3 hit = ray.GetPoint(distance) - center;
-                float halfWidth = door == BoardingDoor.Front
-                    ? Mathf.Abs(sceneView.rightDoorClosed.x - sceneView.leftDoorClosed.x) * .5f
-                        + (leftDoor.localScale.x + rightDoor.localScale.x) * .25f
-                    : panel.localScale.z * .5f;
-                float horizontal = door == BoardingDoor.Front ? hit.x : hit.z;
-                if (Mathf.Abs(horizontal) > halfWidth + .18f
-                    || Mathf.Abs(hit.y) > panel.localScale.y * .5f + .18f) continue;
-                nearest = distance;
-                picked = door;
-            }
-            return nearest < float.MaxValue;
-        }
         // Vector2Int.x = first column, Vector2Int.y = row.
         readonly Dictionary<Rider, Vector2Int> cabinTileRuns = new Dictionary<Rider, Vector2Int>();
         readonly Dictionary<Renderer, MaterialPropertyBlock> selectionMaterials = new Dictionary<Renderer, MaterialPropertyBlock>();
@@ -731,7 +522,7 @@ namespace CrazyElevator.Managers
         // Mouse hover highlights; click-drag boards, rearranges, or ejects.
         void UpdatePassengerSelection()
         {
-            ReadBoardingDoorSelection(SeatControls);
+            ReadPassengerSelection(SeatControls);
             if (draggedRider != null && !CanSelect(draggedRider)) CancelPassengerDrag();
             Mouse mouse = MenuManager.TutorialActive ? null : Mouse.current;
             InputManager.SeatInput input = SeatControls;
@@ -790,7 +581,7 @@ namespace CrazyElevator.Managers
             // Mouse raycast/drag still reads the device directly; stick/WASD come from InputManager.
         }
 
-        bool IsOverMouseControl(Vector2 screenCursor, bool includeDoors = true)
+        bool IsOverMouseControl(Vector2 screenCursor)
         {
             Vector2 guiCursor = new Vector2(screenCursor.x, Screen.height - screenCursor.y);
             if (Match != null)
@@ -799,10 +590,9 @@ namespace CrazyElevator.Managers
                 guiCursor.x -= view.x;
                 guiCursor.y -= view.y;
             }
-            GetMouseControlRects(out var up, out var down, out var stop, out var close, out var kickout, out var repair);
-            return up.Contains(guiCursor) || down.Contains(guiCursor) || stop.Contains(guiCursor)
-                || close.Contains(guiCursor) || kickout.Contains(guiCursor) || repair.Contains(guiCursor)
-                || includeDoors && TryPickBoardingDoor(screenCursor, out _);
+            GetMouseControlRects(out var up, out var down, out _, out _, out var kickout, out var repair);
+            return up.Contains(guiCursor) || down.Contains(guiCursor)
+                || kickout.Contains(guiCursor) || repair.Contains(guiCursor);
         }
 
         // Preserve the rider's grab point so dragging feels direct and stable.
@@ -1304,7 +1094,7 @@ namespace CrazyElevator.Managers
     // Presentation only: scoring remains in ElevatorRound.Offboard().
     public sealed partial class ElevatorManager
     {
-        const float KickDuration = .78f;
+        const float KickDuration = .3f;
         const float DeliveryComboWindow = 3.5f;
         const float DeliveryPopupDuration = 1.35f;
         const float ScoreFlightDuration = .62f;
@@ -1584,7 +1374,7 @@ namespace CrazyElevator.Managers
         readonly Dictionary<Rider, FloorMarker> floorMarkers = new Dictionary<Rider, FloorMarker>();
         readonly Dictionary<Rider, float> exiting = new Dictionary<Rider, float>();
         readonly Dictionary<Rider, Vector3> exitStarts = new Dictionary<Rider, Vector3>();
-        const float SharedPickupDepartureSeconds = .85f;
+        const float SharedPickupDepartureSeconds = .4f;
         sealed class SharedPickupDeparture
         {
             public Vector3 Start, Scale;
@@ -1917,33 +1707,21 @@ namespace CrazyElevator.Managers
 
         Vector3 WaitingQueuePosition(Rider p)
         {
-            int doorSlot = 0;
-            foreach (Rider other in round.Riders)
-            {
-                if (other == p) break;
-                if (other.Origin == p.Origin && other.OriginStop == p.OriginStop
-                    && round.IsQueuedAtStop(other) && other.PickupDoor == p.PickupDoor) doorSlot++;
-            }
-            float spacing = doorSlot * 1.15f + Mathf.Min(.7f, p.Arrival * .4f);
-            Vector3 threshold = BoardingDoorThreshold(p.PickupDoor);
-            // Queue outwards from the centre of the actual opening. Side
-            // passengers stay halfway down the side wall, clear of front corners.
-            float gap = p.PickupDoor == BoardingDoor.Front ? 1.15f : .75f;
-            return threshold + BoardingDoorOutward(p.PickupDoor) * (gap + spacing);
+            int slot = Mathf.Max(0, p.PickupQueueSlot);
+            // Stagger up to three riders across the front apron, with any
+            // additional riders behind them in a second row.
+            float x = slot % 3 == 0 ? 0f : slot % 3 == 1 ? -.95f : .95f;
+            float gap = 1.2f + slot / 3 * 1.15f + Mathf.Min(.7f, p.Arrival * .4f);
+            return FrontDoorThreshold() + new Vector3(x, 0f, -gap);
         }
 
-        Vector3 BoardingDoorThreshold(BoardingDoor door)
+        Vector3 FrontDoorThreshold()
         {
-            Vector3 threshold = door == BoardingDoor.Left ? sceneView.leftSideDoorClosed
-                : door == BoardingDoor.Right ? sceneView.rightSideDoorClosed
-                : (sceneView.leftDoorClosed + sceneView.rightDoorClosed) * .5f;
+            Vector3 threshold = (sceneView.leftDoorClosed + sceneView.rightDoorClosed) * .5f;
             threshold.y = .12f;
             return threshold;
         }
 
-        static Vector3 BoardingDoorOutward(BoardingDoor door)
-            => door == BoardingDoor.Left ? Vector3.left
-                : door == BoardingDoor.Right ? Vector3.right : Vector3.back;
         // A shared rider claimed by the other car walks out of this hallway
         // before its local visual is hidden. The Rider itself is already boarded.
         void BeginSharedPickupDeparture(Rider rider, Transform figure)
@@ -2084,8 +1862,7 @@ namespace CrazyElevator.Managers
                     {
                         // Onboard riders face the camera; Mom's baby stays visible too.
                         float facing = p.Boarded || p.HasFeature(PassengerFeature.CryingBaby) ? 180f
-                            : p.PickupDoor == BoardingDoor.Left ? 90f
-                            : p.PickupDoor == BoardingDoor.Right ? -90f : 180f;
+                            : 180f;
                         MoveIdleFigure(p, figure, RiderPosition(p), facing, dt);
                         idle = true;
                     }
