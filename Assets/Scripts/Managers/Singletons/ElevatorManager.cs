@@ -1908,6 +1908,7 @@ namespace CrazyElevator.Managers
             ApplyCarSquash(ref carLocal, dt);
             exteriorCar.localPosition = carLocal;
             exteriorCar.localRotation = CrazyTravelLocalRotation(travelFloor, collisionKick);
+            SyncWorldDressing(dt);
             if (!sceneView.autoFrameCabin)
             {
                 // Manual edits remain live, including during Play Mode. The
@@ -2347,6 +2348,7 @@ namespace CrazyElevator.Managers
             ReleaseAbilityIntro();
             ReleaseJuice();
             ReleaseRattle();
+            ReleaseWorldDressing();
             ReleaseCabinPreview();
             ReleaseEncounterPreview();
             foreach (var finish in passengerFinishes.Values) Destroy(finish);

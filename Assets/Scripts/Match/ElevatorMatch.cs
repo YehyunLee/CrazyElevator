@@ -2185,50 +2185,137 @@ namespace CrazyElevator.Match
             Graphics.DrawTexture(screen, Texture2D.whiteTexture, resultTheaterMaterial);
         }
 
+        // Count-up state for the score cards; reset whenever a new reveal starts.
+        int resultTickBucket = -1;
+        bool resultCountChimed;
+        const float ResultCountStart = 4.1f, ResultCountSeconds = 1.15f;
+
         void DrawResultSummary(GameManager session, bool matchFinished, int winner, float time, float reveal)
         {
+            if (time < ResultCountStart) { resultTickBucket = -1; resultCountChimed = false; }
             int dimension = session != null ? session.ActiveDimension : 0;
             Color worldColour = ResultWorldColour(dimension);
-            StageFill(new Rect(528, 104, 144, 34), worldColour, .25f * reveal);
-            DrawResultLabel(new Rect(528, 104, 144, 34),
-                "ROUND " + (session != null ? session.RoundNumber : 1), resultTitle, reveal, worldColour);
-            DrawResultLabel(new Rect(688, 104, 255, 34),
+            // Round chip and world name, centred as one header.
+            Rect chip = new Rect(560, 100, 150, 36);
+            StageFill(chip, worldColour, .3f * reveal);
+            StageFill(new Rect(chip.x, chip.yMax - 3, chip.width, 3), worldColour, reveal);
+            DrawResultLabel(chip, "ROUND " + (session != null ? session.RoundNumber : 1), resultTitle, reveal, worldColour);
+            DrawResultLabel(new Rect(724, 100, 300, 36),
                 session != null ? session.ActiveDimensionName : "OFFICE", resultName, reveal, MenuPresentation.Paper);
-            DrawRevealScoreCard(new Rect(220, 285, 488, 256), "PLAYER 1", player.Points,
-                session != null ? session.PlayerOneWins : 0, MenuPresentation.Coral, winner == 0, reveal);
-            DrawRevealScoreCard(new Rect(732, 285, 488, 256), "PLAYER 2", Rival.Points,
-                session != null ? session.PlayerTwoWins : 0, MenuPresentation.Teal, winner == 1, reveal);
+
+            if (winner >= 0) DrawResultConfetti(time, SeatAccent(winner));
+            DrawResultMargin(winner, time, reveal);
+
+            float count = Reveal01((time - ResultCountStart) / ResultCountSeconds);
+            TickResultCount(count, winner);
+            DrawRevealScoreCard(new Rect(220, 272, 488, 300), "PLAYER 1", player, player.Points,
+                session != null ? session.PlayerOneWins : 0, MenuPresentation.Coral, winner == 0, winner >= 0 && winner != 0,
+                reveal, count, time);
+            DrawRevealScoreCard(new Rect(732, 272, 488, 300), "PLAYER 2", Rival, Rival.Points,
+                session != null ? session.PlayerTwoWins : 0, MenuPresentation.Teal, winner == 1, winner >= 0 && winner != 1,
+                reveal, count, time);
 
             if (time < ResultRevealInputAt) return;
+            float actionsIn = Reveal01((time - ResultRevealInputAt) / .35f);
             int nextDimension = session == null ? (dimension + 1) % ElevatorRound.Dimensions
                 : matchFinished ? session.FirstEnabledDimension : session.NextDimensionIndex;
             Color nextColour = ResultWorldColour(nextDimension);
-            MenuPresentation.Paint(new Rect(220, 581, 1000, 112), new Color32(62, 46, 65, 255));
-            MenuPresentation.Paint(new Rect(220, 581, 4, 112), nextColour);
-            DrawResultLabel(new Rect(248, 599, 500, 24),
-                matchFinished ? "REMATCH STARTS IN" : "NEXT WORLD", resultSmall, 1f, MenuPresentation.Paper);
-            DrawResultLabel(new Rect(248, 627, 500, 44),
-                GameManager.DimensionDisplayName(nextDimension), resultWorld, 1f, nextColour);
+            Rect panel = new Rect(220, 612 + 18f * (1f - actionsIn), 1000, 104);
+            StageFill(new Rect(panel.x, panel.y + 5, panel.width, panel.height), new Color(0, 0, 0, .35f), actionsIn);
+            StageFill(panel, new Color32(52, 38, 58, 255), actionsIn);
+            StageFill(new Rect(panel.x, panel.y, 6, panel.height), nextColour, actionsIn);
+            // World swatch: a little framed window in the next world's colour.
+            Rect swatch = new Rect(panel.x + 30, panel.y + 22, 60, 60);
+            StageFill(swatch, MenuPresentation.Ink, actionsIn);
+            StageFill(new Rect(swatch.x + 5, swatch.y + 5, 50, 50), nextColour, actionsIn);
+            StageFill(new Rect(swatch.x + 5, swatch.y + 5, 50, 16), new Color(1, 1, 1, .25f), actionsIn);
+            StageFill(new Rect(swatch.center.x - 1, swatch.y + 5, 2, 50), MenuPresentation.Ink, actionsIn);
+            DrawResultLabel(new Rect(panel.x + 110, panel.y + 20, 420, 24),
+                matchFinished ? "REMATCH STARTS IN" : "NEXT WORLD", resultSmall, actionsIn, MenuPresentation.Paper);
+            DrawResultLabel(new Rect(panel.x + 110, panel.y + 44, 420, 44),
+                GameManager.DimensionDisplayName(nextDimension), resultWorld, actionsIn, nextColour);
 
             if (matchFinished)
             {
-                DrawFinalResultActionButton(new Rect(220, 731, 306, 64), "PLAY AGAIN", MenuPresentation.Teal, 0);
-                DrawFinalResultActionButton(new Rect(557, 731, 306, 64), "RETURN TO LOBBY", MenuPresentation.Coral, 1);
-                DrawFinalResultActionButton(new Rect(894, 731, 306, 64), "RETURN TO MAIN MENU", MenuPresentation.Brass, 2);
+                DrawFinalResultActionButton(new Rect(220, 746, 306, 64), "PLAY AGAIN", MenuPresentation.Teal, 0);
+                DrawFinalResultActionButton(new Rect(557, 746, 306, 64), "RETURN TO LOBBY", MenuPresentation.Coral, 1);
+                DrawFinalResultActionButton(new Rect(894, 746, 306, 64), "RETURN TO MAIN MENU", MenuPresentation.Brass, 2);
                 return;
             }
 
-            Rect button = new Rect(832, 605, 364, 64);
+            Rect button = new Rect(832, panel.y + 20, 364, 64);
             bool hovered = button.Contains(Event.current.mousePosition);
-            MenuPresentation.Paint(new Rect(button.x, button.y + 4, button.width, button.height), new Color(0, 0, 0, .4f));
+            Matrix4x4 beforeButton = GUI.matrix;
+            // A gentle breathing pulse invites the next round.
+            float breathe = 1f + .025f * Mathf.Sin(time * 4.2f);
+            GUIUtility.ScaleAroundPivot(Vector2.one * breathe, GUI.matrix.MultiplyPoint3x4(button.center));
+            MenuPresentation.Paint(new Rect(button.x, button.y + 5, button.width, button.height), new Color(0, 0, 0, .4f));
             MenuPresentation.Paint(button, hovered ? Color.Lerp(MenuPresentation.Teal, MenuPresentation.Paper, .2f) : MenuPresentation.Teal);
-            GUI.Label(new Rect(button.x + 24, button.y, button.width - 116, button.height), "NEXT ROUND", resultAction);
+            MenuPresentation.Paint(new Rect(button.x, button.y, button.width, 5), new Color(1, 1, 1, .25f));
+            GUI.Label(new Rect(button.x + 24, button.y, button.width - 116, button.height), "NEXT ROUND  ›", resultAction);
             var key = new Rect(button.xMax - 76, button.y + 15, 56, 34);
             MenuPresentation.Paint(key, new Color(0, 0, 0, .2f));
             MenuPresentation.Paint(new Rect(key.x + 1, key.y + 1, key.width - 2, key.height - 2), new Color(1, 1, 1, .2f));
             GUI.Label(key, ResultConfirmHint, resultKey);
+            GUI.matrix = beforeButton;
             if (GUI.Button(button, GUIContent.none, GUIStyle.none)) ContinueMatch();
         }
+
+        // Ticks while the scores count up, then a coin chime when they land.
+        void TickResultCount(float count, int winner)
+        {
+            if (Event.current.type != EventType.Repaint || count <= 0f) return;
+            int bucket = Mathf.FloorToInt(count * 14f);
+            if (count < 1f && bucket != resultTickBucket)
+            {
+                resultTickBucket = bucket;
+                SfxManager.Instance?.PlayWorldSelectionTick(count);
+            }
+            if (count >= 1f && !resultCountChimed)
+            {
+                resultCountChimed = true;
+                if (winner >= 0) SfxManager.Instance?.PlayComboCoin(5, .7f);
+            }
+        }
+
+        // "WON BY 120" pill under the headline.
+        void DrawResultMargin(int winner, float time, float reveal)
+        {
+            float shown = Mathf.Min(reveal, Reveal01((time - WinnerSpotlightAt - .25f) / .3f));
+            if (shown <= 0f) return;
+            int margin = Mathf.Abs(player.Points - Rival.Points);
+            string text = winner < 0 ? "EVEN SCORES" : "WON BY " + margin;
+            Color accent = winner < 0 ? MenuPresentation.Brass : SeatAccent(winner);
+            Rect pill = new Rect(620, 240, 200, 30);
+            StageFill(pill, new Color(accent.r, accent.g, accent.b, .22f), shown);
+            StageFill(new Rect(pill.x, pill.y, 4, pill.height), accent, shown);
+            StageFill(new Rect(pill.xMax - 4, pill.y, 4, pill.height), accent, shown);
+            DrawResultLabel(pill, text, resultTitle, shown, MenuPresentation.Paper);
+        }
+
+        // Paper confetti in the winner's colours, drifting down over the stage.
+        void DrawResultConfetti(float time, Color accent)
+        {
+            float age = time - WinnerSpotlightAt;
+            if (age <= 0f || Event.current.type != EventType.Repaint) return;
+            Color[] colours = { accent, MenuPresentation.Brass, MenuPresentation.Paper, Color.Lerp(accent, MenuPresentation.Paper, .5f) };
+            for (int i = 0; i < 70; i++)
+            {
+                float a = Hash(i * 3 + 1), b = Hash(i * 7 + 2), c = Hash(i * 11 + 5);
+                float start = a * 1.4f;
+                float t = age - start;
+                if (t <= 0f) continue;
+                float speed = 110f + 150f * b;
+                float y = -30f + Mathf.Repeat(t * speed, 960f);
+                float x = 150f + c * 1140f + Mathf.Sin(t * (1.4f + b) + i) * 28f;
+                float flip = Mathf.Abs(Mathf.Cos(t * (5f + 4f * c) + i));
+                // Fade in over the burst and settle to a soft drift behind the cards.
+                float alpha = Mathf.Clamp01(t * 3f) * (age < 3f ? 1f : .45f);
+                StageFill(new Rect(x, y, 6f + 7f * flip, 12f), colours[i % colours.Length], alpha);
+            }
+        }
+
+        static float Hash(int n) => Mathf.Repeat(Mathf.Sin(n * 12.9898f) * 43758.5453f, 1f);
 
         void UpdateResultActionNavigation(float horizontal)
         {
@@ -2288,32 +2375,102 @@ namespace CrazyElevator.Match
             : dimension == 3 ? new Color32(145, 204, 144, 255)
             : dimension == 4 ? new Color32(174, 143, 242, 255) : new Color32(130, 165, 214, 255);
 
-        void DrawRevealScoreCard(Rect area, string name, int points, int wins, Color accent, bool winner, float reveal)
+        void DrawRevealScoreCard(Rect area, string name, Game actor, int points, int wins, Color accent,
+            bool winner, bool loser, float reveal, float count, float time)
         {
             if (reveal <= 0f) return;
             area.y += Mathf.Lerp(26f, 0f, reveal);
-            Color border = Color.Lerp(MenuPresentation.Wall, accent, winner ? .75f : .25f);
-            MenuPresentation.Paint(new Rect(area.x - 2, area.y - 2, area.width + 4, area.height + 4),
-                new Color(border.r, border.g, border.b, reveal));
-            MenuPresentation.Paint(area, new Color(62f / 255f, 46f / 255f, 65f / 255f, reveal));
-            MenuPresentation.Paint(new Rect(area.x, area.y, area.width, 5), new Color(accent.r, accent.g, accent.b, reveal));
-            DrawResultLabel(new Rect(area.x + 26, area.y + 22, area.width - 160, 30),
-                name, resultName, reveal, accent);
+            Matrix4x4 beforeCard = GUI.matrix;
             if (winner)
             {
-                Rect badge = new Rect(area.xMax - 112, area.y + 24, 86, 26);
-                MenuPresentation.Paint(badge, new Color(accent.r, accent.g, accent.b, reveal));
-                DrawResultLabel(badge, "WINNER", resultWinBadge, reveal, MenuPresentation.Paper);
+                // The winning card rises a little and breathes with a glowing frame.
+                area.y -= 10f * reveal;
+                GUIUtility.ScaleAroundPivot(Vector2.one * Mathf.Lerp(1f, 1.035f, reveal),
+                    GUI.matrix.MultiplyPoint3x4(area.center));
+                float glow = .35f + .25f * Mathf.Sin(time * 3.4f);
+                for (int ring = 3; ring >= 1; ring--)
+                    StageFill(new Rect(area.x - ring * 5, area.y - ring * 5, area.width + ring * 10, area.height + ring * 10),
+                        new Color(accent.r, accent.g, accent.b, glow / (ring + 1)), reveal);
             }
-            int shownPoints = Mathf.RoundToInt(Mathf.Lerp(0f, points, reveal));
-            DrawResultLabel(new Rect(area.x + 24, area.y + 62, area.width - 48, 108),
-                shownPoints.ToString(), resultPoints, reveal, MenuPresentation.Paper);
-            DrawResultLabel(new Rect(area.x + 28, area.y + 170, area.width - 56, 22),
+            Color border = Color.Lerp(MenuPresentation.Wall, accent, winner ? .85f : .3f);
+            StageFill(new Rect(area.x - 2, area.y - 2, area.width + 4, area.height + 4), border, reveal);
+            StageFill(area, new Color32(56, 41, 60, 255), reveal);
+            StageFill(new Rect(area.x, area.y, area.width, 6), accent, reveal);
+            StageFill(new Rect(area.x, area.y + 6, area.width, 60), new Color(accent.r, accent.g, accent.b, .08f), reveal);
+
+            DrawResultLabel(new Rect(area.x + 26, area.y + 22, area.width - 170, 30), name, resultName, reveal, accent);
+            if (winner)
+            {
+                Rect badge = new Rect(area.xMax - 132, area.y + 20, 106, 30);
+                StageFill(badge, accent, reveal);
+                DrawCrown(new Vector2(badge.x + 18, badge.center.y), MenuPresentation.Paper, reveal);
+                DrawResultLabel(new Rect(badge.x + 22, badge.y, badge.width - 22, badge.height), "WINNER",
+                    resultWinBadge, reveal, MenuPresentation.Paper);
+            }
+
+            // Score counts up, then punches once as it lands.
+            int shownPoints = Mathf.RoundToInt(Mathf.Lerp(0f, points, count));
+            float landed = Mathf.Clamp01((time - ResultCountStart - ResultCountSeconds) / .25f);
+            float punch = landed > 0f && landed < 1f ? Mathf.Sin(landed * Mathf.PI) * .12f : 0f;
+            Rect pointsRect = new Rect(area.x + 24, area.y + 60, area.width - 48, 100);
+            Matrix4x4 beforePoints = GUI.matrix;
+            GUIUtility.ScaleAroundPivot(Vector2.one * (1f + punch),
+                GUI.matrix.MultiplyPoint3x4(new Vector2(pointsRect.x + 80f, pointsRect.center.y)));
+            DrawResultLabel(pointsRect, shownPoints.ToString(), resultPoints, reveal,
+                winner ? MenuPresentation.Paper : Color.Lerp(MenuPresentation.Paper, MenuPresentation.Wall, .25f));
+            GUI.matrix = beforePoints;
+            DrawResultLabel(new Rect(area.x + 28, area.y + 158, area.width - 56, 20),
                 "DELIVERY SCORE", resultSmall, reveal, MenuPresentation.Paper);
-            MenuPresentation.Paint(new Rect(area.x + 26, area.y + 207, area.width - 52, 1), new Color(1, 1, 1, .1f * reveal));
-            DrawResultLabel(new Rect(area.x + 28, area.y + 218, 200, 24),
-                "FIRST TO " + GameManager.RoundsToWin + " WINS", resultSmall, reveal, MenuPresentation.Paper);
-            DrawRoundWinMarkers(new Rect(area.xMax - 122, area.y + 218, 96, 24), wins, accent, reveal, true);
+
+            // Round stats.
+            ElevatorRound stats = actor != null ? actor.MatchRound : null;
+            string[] captions = { "DELIVERED", "ON TIME", "MISSED" };
+            int[] values = { stats?.Delivered ?? 0, stats?.Happy ?? 0, stats?.Missed ?? 0 };
+            float chipWidth = (area.width - 52f - 2 * 10f) / 3f;
+            for (int i = 0; i < 3; i++)
+            {
+                Rect stat = new Rect(area.x + 26 + i * (chipWidth + 10f), area.y + 186, chipWidth, 52);
+                StageFill(stat, new Color(1f, 1f, 1f, .05f), reveal);
+                StageFill(new Rect(stat.x, stat.y, 3, stat.height), i == 2 ? MenuPresentation.Coral : accent, reveal * .8f);
+                DrawResultLabel(new Rect(stat.x + 12, stat.y + 4, stat.width - 16, 26),
+                    Mathf.RoundToInt(values[i] * count).ToString(), resultName, reveal, MenuPresentation.Paper);
+                DrawResultLabel(new Rect(stat.x + 12, stat.y + 30, stat.width - 16, 16), captions[i], resultSmall, reveal,
+                    Color.Lerp(MenuPresentation.Paper, MenuPresentation.Wall, .35f));
+            }
+
+            StageFill(new Rect(area.x + 26, area.y + 252, area.width - 52, 1), new Color(1, 1, 1, .1f), reveal);
+            DrawResultLabel(new Rect(area.x + 28, area.y + 262, 220, 24),
+                "ROUND WINS · FIRST TO " + GameManager.RoundsToWin, resultSmall, reveal, MenuPresentation.Paper);
+            // The marker just won pops in after the count lands.
+            Rect markers = new Rect(area.xMax - 112, area.y + 260, 86, 26);
+            int settledWins = winner && landed < 1f ? Mathf.Max(0, wins - 1) : wins;
+            DrawRoundWinMarkers(markers, settledWins, accent, reveal, true);
+            if (winner && wins > 0 && landed > 0f)
+            {
+                int target = GameManager.RoundsToWin;
+                float gap = markers.height * .4f;
+                float size = Mathf.Min(markers.height, (markers.width - gap * (target - 1)) / target);
+                float x0 = markers.center.x - (target * size + (target - 1) * gap) * .5f;
+                int index = Mathf.Clamp(wins - 1, 0, target - 1);
+                float pop = 1f + .6f * Mathf.Sin(Mathf.Clamp01(landed) * Mathf.PI) * (1f - landed);
+                float s2 = size * pop;
+                Rect earned = new Rect(x0 + index * (size + gap) + size * .5f - s2 * .5f, markers.y + size * .5f - s2 * .5f, s2, s2);
+                StageFill(earned, MenuPresentation.DisplayColor(accent), reveal);
+            }
+
+            // The other card steps back a little so the winner reads first.
+            if (loser) StageFill(new Rect(area.x - 2, area.y - 2, area.width + 4, area.height + 4),
+                new Color(.06f, .04f, .08f, .32f), reveal);
+            GUI.matrix = beforeCard;
+        }
+
+        // A tiny three-point crown for the winner badge.
+        static void DrawCrown(Vector2 centre, Color colour, float alpha)
+        {
+            StageFill(new Rect(centre.x - 9, centre.y + 1, 18, 6), colour, alpha);
+            StageFill(new Rect(centre.x - 9, centre.y - 6, 4, 8), colour, alpha);
+            StageFill(new Rect(centre.x - 2, centre.y - 8, 4, 10), colour, alpha);
+            StageFill(new Rect(centre.x + 5, centre.y - 6, 4, 8), colour, alpha);
         }
 
         void DrawRoundWinMarkers(Rect area, int wins, Color accent, float alpha = 1f, bool menuColours = false)
