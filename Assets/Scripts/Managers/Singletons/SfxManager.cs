@@ -119,6 +119,8 @@ namespace CrazyElevator.Managers
             if (splat != null) Destroy(splat);
             if (startStinger != null) Destroy(startStinger);
             if (laneSwish != null) Destroy(laneSwish);
+            if (rageQuit != null) Destroy(rageQuit);
+            foreach (AudioClip grumble in grumbles) if (grumble != null) Destroy(grumble);
             if (motorLoop != null) Destroy(motorLoop);
             if (starBonk != null) Destroy(starBonk);
             foreach (AudioClip coin in comboCoins) if (coin != null) Destroy(coin);
@@ -341,6 +343,44 @@ namespace CrazyElevator.Managers
                 return sum * .13f + whoosh;
             });
             PlaySfx(startStinger, .7f);
+        }
+
+        // Riders grumbling after a bump: a low "hmph" that rises and roughens with anger.
+        readonly AudioClip[] grumbles = new AudioClip[3];
+        internal void PlayGrumble(int mood, float volume)
+        {
+            int index = Mathf.Clamp(mood, 1, 3) - 1;
+            if (grumbles[index] == null)
+            {
+                float pitch = 150f + index * 55f;
+                float rough = .15f + index * .2f;
+                float length = .28f + index * .1f;
+                grumbles[index] = Synth("Grumble " + (index + 1), length, (t, p) =>
+                {
+                    float progress = t / length;
+                    float voice = Mathf.Sin(p(pitch * (1f + .25f * Mathf.Sin(progress * Mathf.PI)) ))
+                        + .5f * Mathf.Sin(2f * Mathf.PI * pitch * 2.02f * t);
+                    float growl = Noise(t) * rough * (.5f + .5f * Mathf.Sin(t * 180f));
+                    return (voice * .35f + growl) * Mathf.Sin(progress * Mathf.PI);
+                });
+            }
+            PlaySfx(grumbles[index], volume);
+        }
+
+        // A rider storming out: an angry yell sliding down, then a door slam.
+        AudioClip rageQuit;
+        internal void PlayRageQuit(float volume)
+        {
+            rageQuit ??= Synth("Rage quit", .75f, (t, p) =>
+            {
+                float yell = t < .45f ? (Mathf.Sin(p(520f - 380f * t)) * .45f + Noise(t) * .18f)
+                    * Mathf.Sin(t / .45f * Mathf.PI) : 0f;
+                float slamTime = t - .45f;
+                float slam = slamTime >= 0f ? (Mathf.Sin(2f * Mathf.PI * (90f - 40f * slamTime) * slamTime) * .9f
+                    + Noise(t) * .6f) * Mathf.Exp(-slamTime * 18f) : 0f;
+                return yell + slam;
+            });
+            PlaySfx(rageQuit, volume);
         }
 
         // Quick swish when changing between the two centre lanes.

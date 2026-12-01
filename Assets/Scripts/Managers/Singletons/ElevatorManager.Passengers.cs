@@ -1080,6 +1080,7 @@ namespace CrazyElevator.Managers
             phaseTime = 0;
             if (HasFuriousRider(rider))
             {
+                JuiceRageQuit();
                 ShowActionFeedback(result == OffboardResult.WrongFloor ? "RAGE QUIT! " + points : "STORMED OFF", false, true);
                 furiousRiders.Remove(rider);
                 riderRattle.Remove(rider);
@@ -1158,7 +1159,8 @@ namespace CrazyElevator.Managers
                 Destroy(kick.Puffs[i].GetComponent<Collider>());
                 kick.Puffs[i].gameObject.SetActive(false);
             }
-            if (result == OffboardResult.Late && points == 0)
+            // Late riders and riders who rage-quit leave with an angry face over them.
+            if (result == OffboardResult.Late && points == 0 || HasFuriousRider(rider))
                 kick.FeedbackIcon = CreateKickFeedbackIcon(start + Vector3.up * 2.25f,
                     Coral, out kick.FeedbackTexture, out kick.FeedbackSprite);
             RegisterDeliveryPopup(start, result, points, rider.ContestedPickupBonus);

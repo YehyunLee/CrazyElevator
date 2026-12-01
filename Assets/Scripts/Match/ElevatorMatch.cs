@@ -2228,7 +2228,11 @@ namespace CrazyElevator.Match
                 string winnerName = winner == 1 && Rival.IsNpc ? "THE CPU" : "PLAYER " + (winner + 1);
                 string headline = winner < 0 ? matchFinished ? "MATCH TIED" : "IT’S A DRAW"
                     : winnerName + (matchFinished ? " IS PROMOTED!" : " WINS THE ROUND");
-                DrawResultLabel(new Rect(150, 156, 1140, 91), headline, resultWinner,
+                var headlineStyle = new GUIStyle(resultWinner);
+                var headlineContent = new GUIContent(headline);
+                while (headlineStyle.fontSize > 24 && headlineStyle.CalcSize(headlineContent).x > 1080f)
+                    headlineStyle.fontSize -= 2;
+                DrawResultLabel(new Rect(150, 142, 1140, 86), headline, headlineStyle,
                     winnerIn, winnerColour);
                 if (scoresIn > 0f)
                     DrawResultSummary(session, matchFinished, winner, time, scoresIn);
@@ -2341,25 +2345,30 @@ namespace CrazyElevator.Match
             if (time < ResultCountStart) { resultTickBucket = -1; resultCountChimed = false; }
             int dimension = session != null ? session.ActiveDimension : 0;
             Color worldColour = ResultWorldColour(dimension);
-            // Round chip and world name, centred as one header.
-            Rect chip = new Rect(560, 100, 150, 36);
-            StageFill(chip, worldColour, .3f * reveal);
-            StageFill(new Rect(chip.x, chip.yMax - 3, chip.width, 3), worldColour, reveal);
-            DrawResultLabel(chip, "ROUND " + (session != null ? session.RoundNumber : 1), resultTitle, reveal, worldColour);
-            DrawResultLabel(new Rect(724, 100, 300, 36),
-                session != null ? session.ActiveDimensionName : "OFFICE", resultName, reveal, MenuPresentation.Paper);
+            // Round and world as one card in the title-button style.
+            string header = "ROUND " + (session != null ? session.RoundNumber : 1) + "  ·  "
+                + (session != null ? session.ActiveDimensionName : "OFFICE");
+            var headerStyle = new GUIStyle(resultTitle) { fontSize = 20 };
+            float headerWidth = headerStyle.CalcSize(new GUIContent(header)).x + 56f;
+            Rect chip = new Rect(720f - headerWidth * .5f, 92, headerWidth, 42);
+            Color previousHeader = GUI.color;
+            GUI.color = new Color(previousHeader.r, previousHeader.g, previousHeader.b, previousHeader.a * reveal);
+            MenuPresentation.Card(chip, worldColour, false, 5f);
+            GUI.color = previousHeader;
+            DrawResultLabel(chip, header, headerStyle, reveal, MenuPresentation.Ink);
 
             if (winner >= 0) DrawResultConfetti(time, SeatAccent(winner));
-            DrawResultMargin(winner, time, reveal);
 
             float count = Reveal01((time - ResultCountStart) / ResultCountSeconds);
             TickResultCount(count, winner);
-            DrawRevealScoreCard(new Rect(220, 272, 488, 300), "PLAYER 1", player, player.Points,
+            DrawRevealScoreCard(new Rect(220, 292, 488, 300), "PLAYER 1", player, player.Points,
                 session != null ? session.PlayerOneWins : 0, MenuPresentation.Coral, winner == 0, winner >= 0 && winner != 0,
                 reveal, count, time, matchFinished);
-            DrawRevealScoreCard(new Rect(732, 272, 488, 300), Rival.IsNpc ? "CPU" : "PLAYER 2", Rival, Rival.Points,
+            DrawRevealScoreCard(new Rect(732, 292, 488, 300), Rival.IsNpc ? "CPU" : "PLAYER 2", Rival, Rival.Points,
                 session != null ? session.PlayerTwoWins : 0, MenuPresentation.Teal, winner == 1, winner >= 0 && winner != 1,
                 reveal, count, time, matchFinished);
+            // Drawn after the cards so the lifted winner card never covers it.
+            DrawResultMargin(winner, time, reveal);
 
             if (time < ResultRevealInputAt) return;
             float actionsIn = Reveal01((time - ResultRevealInputAt) / .35f);
@@ -2430,7 +2439,7 @@ namespace CrazyElevator.Match
             int margin = Mathf.Abs(player.Points - Rival.Points);
             string text = winner < 0 ? "EVEN SCORES" : "WON BY " + margin;
             Color accent = winner < 0 ? MenuPresentation.Brass : SeatAccent(winner);
-            Rect pill = new Rect(620, 240, 200, 30);
+            Rect pill = new Rect(610, 232, 220, 34);
             StageFrame(pill, accent, new Color32(52, 38, 58, 255), shown);
             DrawResultLabel(pill, text, resultTitle, shown, MenuPresentation.Paper);
         }

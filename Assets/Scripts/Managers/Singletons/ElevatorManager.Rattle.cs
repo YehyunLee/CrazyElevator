@@ -75,6 +75,12 @@ namespace CrazyElevator.Managers
             }
             if (rattled == 0) return;
             rattleShake = 1f;
+            // Steam puffs out of the car and the riders grumble, louder each level.
+            int mood = furious ? 3 : angry ? 2 : 1;
+            EmitPuffBurst(CarTopWorld() + Vector3.up * .4f, 5 + mood * 4,
+                mood >= 2 ? (Color)new Color32(255, 140, 110, 255) : new Color32(250, 250, 250, 255), 3f + mood);
+            PunchShaftZoom(.2f + .2f * mood);
+            SfxManager.Instance?.PlayGrumble(mood, IsNpc ? .45f : .8f);
             if (furious)
             {
                 emergencyStopPending = true;
@@ -93,7 +99,7 @@ namespace CrazyElevator.Managers
                 rattleTipShown = true;
                 ShowActionFeedback("BUMPS ANNOY YOUR RIDERS · 3 BUMPS = THEY QUIT", false, true);
             }
-            else ShowActionFeedback("HEY! WATCH IT! (1/3)", false);
+            else ShowActionFeedback("HEY! RIDERS ANNOYED (1/3 BUMPS)", false);
         }
 
         void TickRattle(float dt)
@@ -150,11 +156,15 @@ namespace CrazyElevator.Managers
             int pips = Mathf.Clamp(Mathf.CeilToInt(level - .001f), 1, 3);
             Color accent = furious ? MenuPresentation.Coral : angry
                 ? new Color32(255, 150, 60, 255) : MenuPresentation.Brass;
-            string text = furious ? "RAGE QUIT!" : angry ? "ANGRY · HALF PAY" : "ANNOYED";
+            // Plain words: how upset the riders are and how many bumps are left.
+            string text = furious ? "RAGE QUIT!" : angry ? "RIDERS ANGRY · HALF PAY" : "RIDERS ANNOYED";
 
             // Riders' mood, shaking after each bump: face, words, and 3 bump pips.
             float pulse = 1f + .14f * rattleShake + (furious ? .07f * Mathf.Sin(Time.unscaledTime * 12f) : 0f);
-            Vector2 size = new Vector2(176f, 44f) * scale * pulse;
+            var measure = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(1, Mathf.RoundToInt(15f * scale)) };
+            GameTypography.Apply(measure, true);
+            float textWidth = measure.CalcSize(new GUIContent(text)).x / Mathf.Max(.01f, scale);
+            Vector2 size = new Vector2(Mathf.Max(176f, textWidth + 66f), 44f) * scale * pulse;
             Rect plate = new Rect(centre - size * .5f, size);
             MenuPresentation.Card(plate, accent, furious, 4f * scale);
             rattleFaceTexture ??= PassengerIconLibrary.CreateAngryFace(MenuPresentation.Paper, MenuPresentation.Ink);
@@ -175,6 +185,17 @@ namespace CrazyElevator.Managers
                     plate.yMax - pip - 9f * scale, pip, pip);
                 MenuPresentation.Paint(dot, i < pips ? MenuPresentation.Ink : new Color(0f, 0f, 0f, .18f));
             }
+        }
+
+        // A rider storming out: angry red burst, steam, camera punch and a door slam.
+        void JuiceRageQuit()
+        {
+            EmitPuffBurst(CarTopWorld(), 18, new Color32(235, 60, 50, 255), 6.5f);
+            EmitPuffBurst(CarTopWorld() + Vector3.up, 10, new Color32(250, 250, 250, 255), 4f);
+            AddCarSquashImpulse(new Vector2(3f, -3f));
+            PunchShaftZoom(1f);
+            collisionImpact = Mathf.Max(collisionImpact, 1f);
+            SfxManager.Instance?.PlayRageQuit(IsNpc ? .5f : .9f);
         }
 
         void ReleaseRattle()

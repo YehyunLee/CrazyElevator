@@ -598,7 +598,7 @@ namespace CrazyElevator.Managers
 
         // ---------- Story primitives ----------
         // A lift car: trim frame, warm cabin, sliding doors, and a floor light on top.
-        void DrawStoryCar(Rect car, Color trim, float doorsOpen, float tilt)
+        internal static void DrawStoryCar(Rect car, Color trim, float doorsOpen, float tilt)
         {
             StoryTransform(car.center, tilt, Vector2.one, () =>
             {
@@ -615,7 +615,7 @@ namespace CrazyElevator.Managers
         }
 
         // A round bean rider with a face. Angry riders turn red and frown.
-        void DrawStoryBean(Vector2 feet, float height, Color body, bool angry, float time)
+        internal static void DrawStoryBean(Vector2 feet, float height, Color body, bool angry, float time)
         {
             if (height <= 1f) return;
             float width = height * .66f;
@@ -648,7 +648,7 @@ namespace CrazyElevator.Managers
                 StoryFill(new Rect(pivot.x - thickness * .5f, pivot.y - length, thickness, length), colour));
 
         // Draws in the current (fitted) GUI space, rotated and scaled around a pivot.
-        static void StoryTransform(Vector2 pivot, float degrees, Vector2 scale, Action draw)
+        internal static void StoryTransform(Vector2 pivot, float degrees, Vector2 scale, Action draw)
         {
             Matrix4x4 previous = GUI.matrix;
             GUI.matrix = previous * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, degrees), new Vector3(scale.x, scale.y, 1f))
@@ -657,9 +657,9 @@ namespace CrazyElevator.Managers
             finally { GUI.matrix = previous; }
         }
 
-        static void StoryFill(Rect rect, Color colour) => MenuPresentation.Paint(rect, colour);
+        internal static void StoryFill(Rect rect, Color colour) => MenuPresentation.Paint(rect, colour);
 
-        static void StoryRound(Rect rect, Color colour, float radius)
+        internal static void StoryRound(Rect rect, Color colour, float radius)
         {
             Color tint = MenuPresentation.DisplayColor(colour) * GUI.color;
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, tint, 0f,
