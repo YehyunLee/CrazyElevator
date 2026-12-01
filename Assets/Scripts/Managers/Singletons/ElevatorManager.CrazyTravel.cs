@@ -101,7 +101,8 @@ namespace CrazyElevator.Managers
         const float StopCameraHeight = 12f;
         const float StopCameraDepth = -40f;
         const float StopCameraFieldOfView = 68f;
-        bool UsesShaftOverview => round != null && round.ActiveDimension >= 0 && !MenuManager.TutorialActive;
+        bool UsesShaftOverview => round != null && round.ActiveDimension >= 0
+            && (!MenuManager.TutorialActive || Match != null && Match.SharedShaftView);
 
         static Bounds ShaftCameraBounds
         {
@@ -186,10 +187,11 @@ namespace CrazyElevator.Managers
         public bool TryGetTutorialShaftScreenPosition(out Vector3 screen)
         {
             screen = default;
-            if (exteriorCamera == null || !exteriorCamera.enabled || exteriorCar == null
+            Camera camera = ShaftCamera;
+            if (camera == null || !camera.enabled || exteriorCar == null
                 || exteriorCar.parent == null) return false;
             Vector3 local = CrazyTravelLocalPosition(NearestShaftX(RouteLateralX), travelFloor);
-            screen = exteriorCamera.WorldToScreenPoint(exteriorCar.parent.TransformPoint(local));
+            screen = camera.WorldToScreenPoint(exteriorCar.parent.TransformPoint(local));
             return screen.z > 0f;
         }
 

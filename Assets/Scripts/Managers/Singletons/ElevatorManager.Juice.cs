@@ -74,8 +74,13 @@ namespace CrazyElevator.Managers
             min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
             max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
             bool any = IncludeCarInRegion(this, world, ref min, ref max);
-            if (Match != null && Match.SharedShaftView)
-                any |= IncludeCarInRegion(MatchOpponent, world, ref min, ref max);
+            ElevatorManager other = MatchOpponent;
+            // In the tutorial an idle CPU car would only widen the shot; frame it
+            // only for the bump practice.
+            bool frameOther = other != null && (!MenuManager.TutorialActive || !other.IsNpc
+                || Match.IsTutorialCollisionParticipant(other));
+            if (Match != null && Match.SharedShaftView && frameOther)
+                any |= IncludeCarInRegion(other, world, ref min, ref max);
             return any;
         }
 

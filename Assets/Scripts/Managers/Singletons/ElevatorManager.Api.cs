@@ -22,8 +22,9 @@ namespace CrazyElevator.Managers
         public bool TryGetTutorialFloorScreenPosition(int floor, out Vector3 point)
         {
             point = Vector3.zero;
-            if (exteriorCamera == null || !exteriorCamera.enabled) return false;
-            point = exteriorCamera.WorldToScreenPoint(new Vector3(StopWorldX(CenterStop),
+            Camera camera = ShaftCamera;
+            if (camera == null || !camera.enabled) return false;
+            point = camera.WorldToScreenPoint(new Vector3(StopWorldX(CenterStop),
                 floor * ShaftFloorHeight + 3f, BeaconDepth));
             return point.z > 0f;
         }
@@ -75,7 +76,9 @@ namespace CrazyElevator.Managers
         public AudioClip DingClip => ding;
         public AudioClip ElevatorDing => ding;
         public Camera CabinCamera => eye;
-        public Camera ShaftCamera => exteriorCamera;
+        // The camera that draws this car: in the shared view, seat 0's camera.
+        public Camera ShaftCamera => Match != null && Match.SharedShaftView && Match.player != null
+            ? Match.player.exteriorCamera : exteriorCamera;
         Camera ShaftProjectionCamera => Match != null && Match.SharedShaftView ? Match.player.ShaftCamera : exteriorCamera;
         public Camera CinemachineCamera => eye;
         public PassengerView[] PassengerPrefabs => sceneView != null ? sceneView.passengers : null;

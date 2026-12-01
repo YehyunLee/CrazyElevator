@@ -510,6 +510,9 @@ namespace CrazyElevator.Managers
                 nextStep = actor.Match != null ? LateralTravelStep : 4;
             else if (step == LateralTravelStep)
                 nextStep = 4;
+            // Kicking is no longer taught: after drop-offs the player is done.
+            else if (step == 6)
+                nextStep = TutorialWaitingStep;
             tutorialMoveSeconds[index] = 0f;
             tutorialMoveDistance[index] = 0f;
             tutorialBoostSeconds[index] = 0f;
@@ -1151,11 +1154,15 @@ namespace CrazyElevator.Managers
             return "STICK " + TutorialExampleKey(step, 1, index);
         }
 
+        static readonly int[] TutorialOrderWithRival = { 0, 1, 3, OppositeMovementStep, LateralTravelStep, 4, 5, 6 };
+        static readonly int[] TutorialOrderSolo = { 0, 1, 3, OppositeMovementStep, 4, 5, 6 };
+
         void DrawTutorialProgress(Rect card, int step, bool collision, bool hasRival, Color accent)
         {
-            int total = hasRival ? 11 : 9;
-            int current = collision ? total : step == OppositeMovementStep ? 5
-                : step == LateralTravelStep ? 6 : step < 4 ? step + 1 : step + (hasRival ? 3 : 2);
+            int[] order = hasRival ? TutorialOrderWithRival : TutorialOrderSolo;
+            // The bump practice is the final dot when there is a rival.
+            int total = order.Length + (hasRival ? 1 : 0);
+            int current = collision ? total : System.Array.IndexOf(order, step) + 1;
             float x = card.xMax - 14f - total * 12f + 4f;
             for (int i = 1; i <= total; i++)
             {
@@ -1296,6 +1303,8 @@ namespace CrazyElevator.Managers
         void DrawTutorialElevatorSpotlight(Rect view, int index, int step)
         {
             if (step != 3 && step != OppositeMovementStep && step != 4 && step != 5 && step != LateralTravelStep && step != 8) return;
+            // The shared screen shows both cars; a per-player dim would shade only one half.
+            if (tutorialGame != null && tutorialGame.Match != null && tutorialGame.Match.SharedShaftView) return;
             if (tutorialCardMotions[index] != TutorialCardMotion.Settled) return;
             float age = tutorialStepSettledTimes[index];
             const float spotlightSeconds = 1.5f;

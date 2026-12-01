@@ -90,10 +90,29 @@ namespace CrazyElevator.Shared
             style.normal.textColor = previous;
         }
 
+        // One panel language for the whole game, matching the title buttons: a
+        // coloured plaque with a drop shadow, an inset face and corner rivets.
+        // No single-edge accent stripes.
+        //   Card: pastel face for dark text.
+        //   HudPlate: the same frame with a dark face for light HUD text.
+        public static void Card(Rect rect, Color accent, bool selected = false, float depth = 7f)
+        {
+            Color edge = Color.Lerp(accent, Ink, .44f);
+            Plaque(rect, accent, edge, selected ? depth + 3f : depth);
+            float inset = Mathf.Clamp(Mathf.Min(rect.width, rect.height) * .09f, 3f, 7f);
+            Paint(new Rect(rect.x + inset, rect.y + inset * .85f, rect.width - inset * 2f, rect.height - inset * 1.7f),
+                Color.Lerp(accent, Paper, selected ? .82f : .67f));
+            if (rect.width >= 60f && rect.height >= 34f) Fasteners(rect, edge);
+        }
+
         public static void HudPlate(Rect rect, Color accent)
         {
-            Plaque(rect, Wall, Ink, 3f);
-            Paint(new Rect(rect.x, rect.y, rect.width, 2f), accent);
+            Color edge = Color.Lerp(accent, Ink, .5f);
+            float depth = Mathf.Clamp(rect.height * .06f, 2f, 5f);
+            Plaque(rect, Color.Lerp(accent, Ink, .15f), edge, depth);
+            float inset = Mathf.Clamp(Mathf.Min(rect.width, rect.height) * .06f, 2f, 5f);
+            Paint(new Rect(rect.x + inset, rect.y + inset, rect.width - inset * 2f, rect.height - inset * 2f), Wall);
+            if (rect.width >= 90f && rect.height >= 44f) Fasteners(rect, Color.Lerp(accent, Paper, .2f));
         }
 
         public static void Fasteners(Rect rect, Color tint)

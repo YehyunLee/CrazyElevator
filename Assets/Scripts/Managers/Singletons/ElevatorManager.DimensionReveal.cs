@@ -478,8 +478,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < hazardCount; i++)
             {
                 Rect ticket = new Rect(496f, ticketsTop + i * (ticketHeight + 16f), 662f, ticketHeight);
-                MenuPresentation.Plaque(ticket, paper, accentEdge, 8f);
-                MenuPresentation.Paint(new Rect(ticket.x, ticket.y, 8f, ticket.height), accent);
+                MenuPresentation.Card(ticket, accent, false, 8f);
 
                 float previewWidth = hazardCount < 3 ? 317f : 233f;
                 float previewHeight = previewWidth * 9f / 16f;
@@ -593,8 +592,7 @@ namespace CrazyElevator.Managers
         static void DrawRoundUnlockCard(Rect card, Color accent, Color edge,
             string mark, string title, string description)
         {
-            MenuPresentation.Plaque(card, MenuPresentation.Paper, edge, 7f);
-            MenuPresentation.Paint(new Rect(card.x, card.y, 8f, card.height), accent);
+            MenuPresentation.Card(card, accent);
             Rect icon = new Rect(card.x + 22f, card.center.y - 42f, 84f, 84f);
             MenuPresentation.Plaque(icon, Color.Lerp(MenuPresentation.Wall, accent, .22f), edge, 4f);
 

@@ -958,7 +958,7 @@ namespace CrazyElevator.Managers
             {
                 if (tutorialActors[seat] == null) continue;
                 float center = twoPlayers ? ArtWidth * (seat == 0 ? .29f : .71f) : ArtWidth * .5f;
-                Rect card = new Rect(center - width * .5f, 250f, width, recap ? 430f : 642f);
+                Rect card = new Rect(center - width * .5f, 250f, width, recap ? 430f : 548f);
                 bool keyboard = TutorialUsesKeyboard(seat);
                 Color accent = seat == 0 ? MenuPresentation.Coral : MenuPresentation.Teal;
                 MenuPresentation.HudPlate(card, accent);
@@ -974,8 +974,6 @@ namespace CrazyElevator.Managers
                         "Doors, boarding & stops", accent);
                     DrawPracticeControlRow(card, y + 188f, keyboard ? TutorialKeyboardKey(4, seat) : "A",
                         "Hold to boost", accent);
-                    DrawPracticeControlRow(card, y + 282f, keyboard ? TutorialKeyboardKey(7, seat) : "B",
-                        "Kick selected rider", accent);
                 }
                 else
                 {

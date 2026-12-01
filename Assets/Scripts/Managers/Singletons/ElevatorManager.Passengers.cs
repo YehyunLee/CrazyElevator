@@ -1264,7 +1264,17 @@ namespace CrazyElevator.Managers
         {
             if (!kicks.TryGetValue(rider, out var kick)) return;
             float t = Mathf.Clamp01(progress);
-            if (extendedInterior && kick.Gentle)
+            // The tutorial teaches automatic drop-offs: riders hop out calmly,
+            // with no kick wind-up, tumble or landing puffs.
+            if (MenuManager.TutorialActive && !kick.WrongFloor && !(extendedInterior && kick.Gentle))
+            {
+                float walk = Mathf.SmoothStep(0f, 1f, t);
+                figure.localPosition = Vector3.Lerp(kick.Start, kick.Target, walk)
+                    + Vector3.up * (Mathf.Sin(t * Mathf.PI) * .35f);
+                figure.localRotation = kick.Rotation;
+                figure.localScale = kick.Scale;
+            }
+            else if (extendedInterior && kick.Gentle)
             {
                 ElevatorPersonaRig.PassengerPose(kick.Start, kick.Target, t, kick.Gentle, out var position, out float lean, out float squash);
                 figure.localPosition = position;

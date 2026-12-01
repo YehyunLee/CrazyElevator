@@ -1297,9 +1297,10 @@ namespace CrazyElevator.Match
     {
         // Keep the duel on one readable map view for the full live round.
         // The split camera remains available for the tutorial and round reveal.
+        // One shared full-screen shaft view for every live round and the tutorial;
+        // split panes remain only for the world reveal.
         internal bool SharedShaftView => Running && HasCompetitiveOpponent && !Finished
-            && !MenuManager.TutorialActive && !dimensionRevealActive
-            && player != null && Rival != null;
+            && !dimensionRevealActive && player != null && Rival != null;
 
         internal Rect ShaftViewRect(int seat) => SharedShaftView
             ? new Rect(0f, 0f, Screen.width, Screen.height) : ViewRect(seat);
@@ -1657,8 +1658,7 @@ namespace CrazyElevator.Match
         // The shared pickup: a glowing ring at the rider's feet and a marker above
         // their head, both sized from the rider on screen so they suit any zoom.
         // A VIP gets a bigger gold badge, orbiting sparkles and the +250 bonus.
-        // The shared pickup: an oval glow at the rider's feet and a compact tag by
-        // their head, both sized from the rider on screen so they suit any zoom.
+        // The shared pickup: a compact tag by the rider's head, both sized from the rider on screen so they suit any zoom.
         // The tag sits above the head, or beside it when the HUD leaves no room, so
         // it never covers the passenger. A VIP gets the gold VIP badge and +250.
         void DrawPickupMarker(Camera camera, Rect view, SharedRider rider, Vector3 worldPosition,
@@ -1673,14 +1673,6 @@ namespace CrazyElevator.Match
             Color accent = vip ? Gold : MenuPresentation.Brass;
             float clock = Time.unscaledTime;
             float unit = Mathf.Clamp(body.height / 130f, .75f, 1.35f) * scale;
-
-            // Oval glow on the floor under the feet: a steady ring plus an expanding ripple.
-            float wave = Mathf.Repeat(clock * .9f, 1f);
-            Vector2 feet = new Vector2(body.center.x, body.yMax - 2f * unit);
-            float ringWidth = Mathf.Clamp(body.width * 1.25f, 44f * unit, 150f * unit);
-            DrawEllipseRing(feet, new Vector2(ringWidth, ringWidth * .3f), accent, .75f, 2.5f * unit);
-            DrawEllipseRing(feet, new Vector2(ringWidth, ringWidth * .3f) * (1f + .5f * wave),
-                accent, .7f * (1f - wave), 2f * unit);
 
             // Tag content and size.
             Vector2 tagSize = vip ? new Vector2(62f, 62f) * unit : new Vector2(70f, 22f) * unit;
@@ -1702,7 +1694,6 @@ namespace CrazyElevator.Match
             if (vip)
             {
                 Vector2 centre = tag.center;
-                DrawEllipseRing(centre, Vector2.one * tagSize.x * (1.12f + .06f * Mathf.Sin(clock * 4f)), Gold, .5f, 2.5f * unit);
                 DrawVipIcon(centre, tagSize.x);
                 Rect bonus = new Rect(centre.x - 26f * unit, tag.yMax - 4f * unit, 52f * unit, 18f * unit);
                 Fill(bonus, new Color(Ink.r, Ink.g, Ink.b, .92f));
@@ -1710,8 +1701,7 @@ namespace CrazyElevator.Match
                 DrawHudLabel(bonus, "+250", bonusStyle, Gold);
                 return;
             }
-            MenuPresentation.Paint(new Rect(tag.x, tag.y + 2f * unit, tag.width, tag.height), MenuPresentation.Ink);
-            MenuPresentation.Paint(tag, accent);
+            MenuPresentation.Card(tag, accent, false, 3f * unit);
             // A small pointer toward the passenger: down when above, sideways when beside.
             Vector2 tip = above ? new Vector2(tag.center.x, tag.yMax)
                 : new Vector2(tag.center.x < body.center.x ? tag.xMax : tag.xMin, tag.center.y);
@@ -2303,9 +2293,7 @@ namespace CrazyElevator.Match
                 : matchFinished ? session.FirstEnabledDimension : session.NextDimensionIndex;
             Color nextColour = ResultWorldColour(nextDimension);
             Rect panel = new Rect(220, 612 + 18f * (1f - actionsIn), 1000, 104);
-            StageFill(new Rect(panel.x, panel.y + 5, panel.width, panel.height), new Color(0, 0, 0, .35f), actionsIn);
-            StageFill(panel, new Color32(52, 38, 58, 255), actionsIn);
-            StageFill(new Rect(panel.x, panel.y, 6, panel.height), nextColour, actionsIn);
+            StageFrame(panel, nextColour, new Color32(52, 38, 58, 255), actionsIn);
             // World swatch: a little framed window in the next world's colour.
             Rect swatch = new Rect(panel.x + 30, panel.y + 22, 60, 60);
             StageFill(swatch, MenuPresentation.Ink, actionsIn);
@@ -2369,9 +2357,7 @@ namespace CrazyElevator.Match
             string text = winner < 0 ? "EVEN SCORES" : "WON BY " + margin;
             Color accent = winner < 0 ? MenuPresentation.Brass : SeatAccent(winner);
             Rect pill = new Rect(620, 240, 200, 30);
-            StageFill(pill, new Color(accent.r, accent.g, accent.b, .22f), shown);
-            StageFill(new Rect(pill.x, pill.y, 4, pill.height), accent, shown);
-            StageFill(new Rect(pill.xMax - 4, pill.y, 4, pill.height), accent, shown);
+            StageFrame(pill, accent, new Color32(52, 38, 58, 255), shown);
             DrawResultLabel(pill, text, resultTitle, shown, MenuPresentation.Paper);
         }
 
@@ -2474,11 +2460,8 @@ namespace CrazyElevator.Match
                     StageFill(new Rect(area.x - ring * 5, area.y - ring * 5, area.width + ring * 10, area.height + ring * 10),
                         new Color(accent.r, accent.g, accent.b, glow / (ring + 1)), reveal);
             }
-            Color border = Color.Lerp(MenuPresentation.Wall, accent, winner ? .85f : .3f);
-            StageFill(new Rect(area.x - 2, area.y - 2, area.width + 4, area.height + 4), border, reveal);
-            StageFill(area, new Color32(56, 41, 60, 255), reveal);
-            StageFill(new Rect(area.x, area.y, area.width, 6), accent, reveal);
-            StageFill(new Rect(area.x, area.y + 6, area.width, 60), new Color(accent.r, accent.g, accent.b, .08f), reveal);
+            StageFrame(area, winner ? accent : Color.Lerp(MenuPresentation.Wall, accent, .45f),
+                new Color32(56, 41, 60, 255), reveal);
 
             DrawResultLabel(new Rect(area.x + 26, area.y + 22, area.width - 170, 30), name, resultName, reveal, accent);
             if (winner)
@@ -2512,8 +2495,7 @@ namespace CrazyElevator.Match
             for (int i = 0; i < 3; i++)
             {
                 Rect stat = new Rect(area.x + 26 + i * (chipWidth + 10f), area.y + 186, chipWidth, 52);
-                StageFill(stat, new Color(1f, 1f, 1f, .05f), reveal);
-                StageFill(new Rect(stat.x, stat.y, 3, stat.height), i == 2 ? MenuPresentation.Coral : accent, reveal * .8f);
+                StageFill(stat, new Color(1f, 1f, 1f, .06f), reveal);
                 DrawResultLabel(new Rect(stat.x + 12, stat.y + 4, stat.width - 16, 26),
                     Mathf.RoundToInt(values[i] * count).ToString(), resultName, reveal, MenuPresentation.Paper);
                 DrawResultLabel(new Rect(stat.x + 12, stat.y + 30, stat.width - 16, 16), captions[i], resultSmall, reveal,
@@ -2544,6 +2526,22 @@ namespace CrazyElevator.Match
             if (loser) StageFill(new Rect(area.x - 2, area.y - 2, area.width + 4, area.height + 4),
                 new Color(.06f, .04f, .08f, .32f), reveal);
             GUI.matrix = beforeCard;
+        }
+
+        // The shared panel frame (see MenuPresentation.Card) for dark stage panels:
+        // a drop shadow, a coloured frame, a dark face and corner rivets.
+        static void StageFrame(Rect area, Color accent, Color face, float alpha)
+        {
+            Color edge = Color.Lerp(accent, MenuPresentation.Ink, .45f);
+            StageFill(new Rect(area.x, area.y + 6f, area.width, area.height), edge, alpha);
+            StageFill(area, accent, alpha);
+            float inset = Mathf.Clamp(Mathf.Min(area.width, area.height) * .05f, 3f, 6f);
+            StageFill(new Rect(area.x + inset, area.y + inset, area.width - inset * 2f, area.height - inset * 2f), face, alpha);
+            if (area.width < 90f || area.height < 44f) return;
+            Color previous = GUI.color;
+            GUI.color = new Color(previous.r, previous.g, previous.b, previous.a * alpha);
+            MenuPresentation.Fasteners(area, Color.Lerp(accent, MenuPresentation.Paper, .25f));
+            GUI.color = previous;
         }
 
         // A tiny three-point crown for the winner badge.
