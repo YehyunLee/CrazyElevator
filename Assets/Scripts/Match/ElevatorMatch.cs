@@ -1632,13 +1632,7 @@ namespace CrazyElevator.Match
                         (rider.IsVip ? "VIP F" : "PICKUP F") + ElevatorRound.FloorNumber(rider.Origin), rider.IsVip);
                     continue;
                 }
-                float wave = Mathf.Repeat(Time.unscaledTime * .9f, 1f);
-                float size = (24f + wave * 22f) * scale;
-                DrawRivalPulse(position, Vector2.one * size, MenuPresentation.Brass, .75f * (1f - wave), 2f * scale);
-                float minimumY = SharedShaftHudBottom + 12f * scale;
-                float tagY = Mathf.Max(position.y - 23f * scale, minimumY);
-                DrawMapTag(new Vector2(position.x, tagY),
-                    rider.IsVip ? 42f : 64f, 19f, rider.IsVip ? "VIP" : "PICKUP", MenuPresentation.Brass);
+                DrawPickupMarker(camera, view, rider, worldPosition, position, scale);
             }
 
             SharedRider firstDrop = player.NearestDelivery();
@@ -1647,6 +1641,9 @@ namespace CrazyElevator.Match
                 && firstDrop.DestinationStop == secondDrop.DestinationStop;
             DrawMapDropoff(camera, view, firstDrop, 0, sharedDrop);
             DrawMapDropoff(camera, view, secondDrop, 1, sharedDrop);
+            // Underwater leaks fill the flooding car itself in the shared view.
+            player.DrawCarFlood(camera, view);
+            Rival.DrawCarFlood(camera, view);
 
             Vector2 first = GuiPoint(camera.WorldToScreenPoint(player.ShaftWorldPosition));
             Vector2 second = GuiPoint(camera.WorldToScreenPoint(Rival.ShaftWorldPosition));
@@ -1655,6 +1652,67 @@ namespace CrazyElevator.Match
             DrawMapCar(camera, view, Rival, 1, firstOnLeft ? 1f : -1f);
             player.DrawRattleBadge(camera, view, scale);
             Rival.DrawRattleBadge(camera, view, scale);
+        }
+
+        // The shared pickup: a glowing ring at the rider's feet and a marker above
+        // their head, both sized from the rider on screen so they suit any zoom.
+        // A VIP gets a bigger gold badge, orbiting sparkles and the +250 bonus.
+        void DrawPickupMarker(Camera camera, Rect view, SharedRider rider, Vector3 worldPosition,
+            Vector2 fallback, float scale)
+        {
+            if (!player.TryGetWaitingPassengerScreenRect(rider, camera, out Rect body))
+            {
+                float guess = 90f * scale;
+                body = new Rect(fallback.x - guess * .3f, fallback.y - guess * .4f, guess * .6f, guess);
+            }
+            bool vip = rider.IsVip;
+            Color accent = vip ? Gold : MenuPresentation.Brass;
+            float clock = Time.unscaledTime;
+            // Marker size follows the rider, within readable limits.
+            float unit = Mathf.Clamp(body.height / 110f, .8f, 1.9f) * scale;
+
+            // Ground ring under the feet.
+            float wave = Mathf.Repeat(clock * .9f, 1f);
+            Vector2 feet = new Vector2(body.center.x, body.yMax);
+            float ringWidth = Mathf.Max(body.width * 1.5f, 50f * unit);
+            DrawRivalPulse(feet, new Vector2(ringWidth * (1f + .45f * wave), ringWidth * .32f * (1f + .45f * wave)),
+                accent, .85f * (1f - wave), 3f * unit);
+            DrawRivalPulse(feet, new Vector2(ringWidth, ringWidth * .32f), accent, .5f, 2f * unit);
+
+            // Above the head, bobbing; kept clear of the HUD.
+            float bob = Mathf.Sin(clock * 5f) * 5f * unit;
+            float minimumY = SharedShaftHudBottom + 34f * unit;
+            Vector2 head = new Vector2(body.center.x, Mathf.Max(body.yMin - 12f * unit + bob, minimumY));
+            // A small down arrow points at the rider.
+            Rect arrow = new Rect(head.x - 9f * unit, head.y - 4f * unit, 18f * unit, 10f * unit);
+            Fill(new Rect(arrow.x, arrow.y, arrow.width, arrow.height * .45f), accent);
+            Fill(new Rect(arrow.x + arrow.width * .25f, arrow.y + arrow.height * .45f, arrow.width * .5f, arrow.height * .3f), accent);
+            Fill(new Rect(arrow.x + arrow.width * .4f, arrow.y + arrow.height * .75f, arrow.width * .2f, arrow.height * .25f), accent);
+            if (vip)
+            {
+                float badge = 54f * unit;
+                Vector2 centre = new Vector2(head.x, head.y - 8f * unit - badge * .5f);
+                DrawRivalPulse(centre, Vector2.one * badge * (1.15f + .1f * Mathf.Sin(clock * 4f)), Gold, .45f, 3f * unit);
+                DrawVipIcon(centre, badge);
+                for (int i = 0; i < 3; i++)
+                {
+                    float angle = clock * 2.2f + i * Mathf.PI * 2f / 3f;
+                    Vector2 spark = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * .55f) * badge * .85f;
+                    Fill(new Rect(spark.x - 3f * unit, spark.y - 3f * unit, 6f * unit, 6f * unit), Gold);
+                }
+                Rect bonus = new Rect(centre.x - 34f * unit, centre.y + badge * .5f - 2f * unit, 68f * unit, 20f * unit);
+                Fill(bonus, new Color(Ink.r, Ink.g, Ink.b, .92f));
+                var bonusStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(13f * unit)) };
+                DrawHudLabel(bonus, "+250", bonusStyle, Gold);
+                return;
+            }
+            Vector2 tagCentre = new Vector2(head.x, head.y - 8f * unit - 13f * unit);
+            Vector2 size = new Vector2(84f, 26f) * unit;
+            Rect tag = new Rect(tagCentre - size * .5f, size);
+            MenuPresentation.Paint(new Rect(tag.x, tag.y + 3f * unit, tag.width, tag.height), MenuPresentation.Ink);
+            MenuPresentation.Paint(tag, accent);
+            var tagStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(14f * unit)) };
+            DrawHudLabel(tag, "PICKUP", tagStyle, MenuPresentation.Ink);
         }
 
         void DrawMapCar(Camera camera, Rect view, Game actor, int seat, float side)

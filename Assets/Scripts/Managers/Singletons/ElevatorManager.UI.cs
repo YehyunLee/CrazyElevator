@@ -771,6 +771,8 @@ namespace CrazyElevator.Managers
                 DrawTravelView();
                 DrawHazardImpactFlash(new Rect(0f, 0f, Screen.width, Screen.height));
                 DrawUnderwaterFlood(new Rect(0f, 0f, Screen.width, Screen.height));
+                if (Match == null && ShaftOverviewOnScreen)
+                    DrawCarFlood(exteriorCamera, new Rect(0f, 0f, Screen.width, Screen.height));
                 float hudScale = extendedInterior ? SoloHudScale : 1f;
                 GUI.matrix = Matrix4x4.Scale(Vector3.one * hudScale);
                 if (!MenuManager.TutorialActive)
@@ -801,23 +803,84 @@ namespace CrazyElevator.Managers
             GUI.color = previous;
         }
 
+        // How high the water is (0..~.24 of the view): a surge after a leak, plus a
+        // steady level while the car rusts underwater without a Handyman.
+        float UnderwaterFloodHeight
+        {
+            get
+            {
+                if (underwaterFloodTime <= 0f && underwaterFloodLevel <= .001f) return 0f;
+                const float duration = 2.6f;
+                float elapsed = duration - underwaterFloodTime;
+                float rise = Mathf.Clamp01(elapsed / .75f);
+                float settle = Mathf.Clamp01((elapsed - .75f) / .55f);
+                float drain = Mathf.Clamp01((elapsed - 1.3f) / 1.3f);
+                float surge = Mathf.Lerp(.035f, .235f, rise);
+                surge = Mathf.Lerp(surge, .18f, settle);
+                surge = Mathf.Lerp(surge, 0f, drain);
+                return underwaterFloodTime > 0f ? Mathf.Max(underwaterFloodLevel, surge) : underwaterFloodLevel;
+            }
+        }
+
+        // The shaft overview shows every car at once, so water fills the flooding
+        // car itself instead of tinting a screen pane.
+        bool ShaftOverviewOnScreen => Match != null ? Match.SharedShaftView
+            : UsesShaftOverview && exteriorCamera != null && exteriorCamera.enabled;
+
+        internal void DrawCarFlood(Camera camera, Rect view)
+        {
+            if (Event.current.type != EventType.Repaint || camera == null || exteriorCar == null) return;
+            float height = UnderwaterFloodHeight;
+            if (height <= .001f) return;
+            Vector3 centre = exteriorCar.TransformPoint(exteriorCollisionCenterOffset);
+            var bounds = new Bounds(centre, new Vector3(exteriorCollisionHalfSize.x * 2f, exteriorCollisionHalfSize.y * 2f, .1f));
+            if (!TryProjectBounds(camera, bounds, out Rect car) || !car.Overlaps(view)) return;
+            car = Rect.MinMaxRect(car.xMin + car.width * .06f, car.yMin + car.height * .05f,
+                car.xMax - car.width * .06f, car.yMax - car.height * .02f);
+            // The surge (~.24) fills most of the cabin; the rust level sits around the knees.
+            float fill = Mathf.Clamp01(height * 3.4f) * .88f;
+            float fade = Mathf.Clamp01(height / .035f);
+            float clock = Time.unscaledTime;
+            float wave = Mathf.Sin(clock * 4.5f) * car.height * .02f;
+            float waterTop = car.yMax - car.height * fill + wave;
+            Color old = GUI.color;
+            GUI.color = new Color(.08f, .72f, .82f, .55f * fade);
+            GUI.DrawTexture(Rect.MinMaxRect(car.xMin, waterTop, car.xMax, car.yMax), Texture2D.whiteTexture);
+            // Wave crests along the waterline.
+            GUI.color = new Color(.62f, .95f, .91f, .8f * fade);
+            const int crests = 8;
+            float crestWidth = car.width / crests;
+            float crestHeight = Mathf.Max(2f, car.height * .025f);
+            for (int i = 0; i < crests; i++)
+            {
+                float crest = Mathf.Sin(i * 1.3f + clock * 6f) * car.height * .015f;
+                GUI.DrawTexture(new Rect(car.xMin + i * crestWidth, waterTop + crest - crestHeight * .5f,
+                    crestWidth * .7f, crestHeight), Texture2D.whiteTexture);
+            }
+            // Bubbles rise through the water.
+            float waterDepth = car.yMax - waterTop;
+            if (waterDepth > 8f)
+                for (int i = 0; i < 5; i++)
+                {
+                    float rise = Mathf.Repeat(clock * (.45f + i * .07f) + i * .23f, 1f);
+                    float size = Mathf.Max(3f, car.width * (.035f + .015f * (i % 3)));
+                    float x = car.xMin + car.width * (.15f + .17f * i) + Mathf.Sin(clock * 3f + i) * size * .5f;
+                    float y = car.yMax - rise * waterDepth;
+                    GUI.color = new Color(.85f, 1f, 1f, .7f * fade * (1f - rise));
+                    GUI.DrawTexture(new Rect(x, y, size, size), Texture2D.whiteTexture, ScaleMode.StretchToFill,
+                        true, 0f, GUI.color, 0f, size * .5f);
+                }
+            GUI.color = old;
+        }
+
         void DrawUnderwaterFlood(Rect view)
         {
-            if (!extendedInterior || (underwaterFloodTime <= 0f && underwaterFloodLevel <= .001f) || view.width < 2f || view.height < 2f)
-                return;
+            if (!extendedInterior || view.width < 2f || view.height < 2f || ShaftOverviewOnScreen) return;
+            float height = UnderwaterFloodHeight;
+            if (height <= .001f) return;
 
             float blendOut = 1f - Mathf.Clamp01(cameraViewBlend);
             if (blendOut <= .01f) return;
-
-            const float duration = 2.6f;
-            float elapsed = duration - underwaterFloodTime;
-            float rise = Mathf.Clamp01(elapsed / .75f);
-            float settle = Mathf.Clamp01((elapsed - .75f) / .55f);
-            float drain = Mathf.Clamp01((elapsed - 1.3f) / 1.3f);
-            float surge = Mathf.Lerp(.035f, .235f, rise);
-            surge = Mathf.Lerp(surge, .18f, settle);
-            surge = Mathf.Lerp(surge, 0f, drain);
-            float height = Mathf.Max(underwaterFloodLevel, surge);
             float fade = Mathf.Clamp01(height / .035f);
             float wave = Mathf.Sin(Time.unscaledTime * 4.5f) * view.height * .008f;
             float waterTop = view.height * (1f - height) + wave;

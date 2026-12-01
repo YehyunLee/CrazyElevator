@@ -129,6 +129,47 @@ namespace CrazyElevator.Managers
             return true;
         }
 
+        // The waiting passenger's on-screen box (model only: no labels, bars or bubbles),
+        // so markers can sit above the head and size themselves to the passenger.
+        internal bool TryGetWaitingPassengerScreenRect(Rider rider, Camera camera, out Rect rect)
+        {
+            rect = default;
+            ElevatorManager owner = WorldOwner;
+            if (camera == null || rider == null || owner == null
+                || !owner.crowd.TryGetValue(rider, out CrowdFigure figure) || figure.Root == null
+                || !figure.Root.gameObject.activeInHierarchy) return false;
+            bool found = false;
+            Bounds bounds = default;
+            foreach (Renderer part in figure.Root.GetComponentsInChildren<Renderer>())
+            {
+                if (!part.enabled || part is ParticleSystemRenderer || part.GetComponent<TextMesh>() != null
+                    || part.GetComponentInParent<PassengerPatienceBar>() != null
+                    || part.GetComponentInParent<PassengerSpeechBubble>() != null) continue;
+                if (!found) { bounds = part.bounds; found = true; }
+                else bounds.Encapsulate(part.bounds);
+            }
+            return found && TryProjectBounds(camera, bounds, out rect);
+        }
+
+        internal static bool TryProjectBounds(Camera camera, Bounds bounds, out Rect rect)
+        {
+            rect = default;
+            Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                    (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+                Vector3 screen = camera.WorldToScreenPoint(corner);
+                if (screen.z <= 0f) return false;
+                Vector2 gui = new Vector2(screen.x, Screen.height - screen.y);
+                min = Vector2.Min(min, gui);
+                max = Vector2.Max(max, gui);
+            }
+            rect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+            return true;
+        }
+
         // Select from the real, shared landing queues; do not spawn a duplicate passenger.
         internal Rider ChooseMatchVip(ElevatorManager rival)
         {
