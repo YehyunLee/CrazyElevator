@@ -544,8 +544,8 @@ namespace CrazyElevator.Managers
                 : keyboardAvailable && (splitKeyboard
                     ? keyboard.leftShiftKey.isPressed
                     : keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
-                    || pad != null && (pad.leftShoulder.isPressed
-                        || pad.leftTrigger.isPressed || pad.rightTrigger.isPressed);
+                    // Controller: hold A to boost (bumpers/triggers no longer boost).
+                    || pad != null && pad.buttonSouth.isPressed;
             bool mute = !playerTwoKeyboard && keyboardAvailable && keyboard.mKey.wasPressedThisFrame;
             bool start = playerTwoKeyboard
                 ? playerTwoConfirm
@@ -594,7 +594,7 @@ namespace CrazyElevator.Managers
             bool pause = input.PausePressed;
             Vector2 select = input.Select;
             Vector2 move = input.Move;
-            bool boost = input.BoostHeld || controllerAssigned && input.RepairHeld;
+            bool boost = input.BoostHeld;
             bool collisionBoost = input.BoostHeld;
             bool confirm = input.ConfirmPressed;
             bool kickout = input.KickoutPressed;
@@ -692,8 +692,7 @@ namespace CrazyElevator.Managers
             bool repair = (keyboard != null && keyboard.rKey.isPressed)
                 || (pad != null && pad.rightShoulder.isPressed);
             bool boost = (keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed))
-                || (pad != null && (pad.leftShoulder.isPressed
-                    || pad.leftTrigger.isPressed || pad.rightTrigger.isPressed));
+                || (pad != null && pad.buttonSouth.isPressed);
             bool mute = keyboard != null && keyboard.mKey.wasPressedThisFrame;
             bool start = (keyboard != null && keyboard.enterKey.wasPressedThisFrame)
                 || (pad != null && (pad.buttonSouth.wasPressedThisFrame

@@ -972,7 +972,7 @@ namespace CrazyElevator.Managers
                         "Move / steer", accent);
                     DrawPracticeControlRow(card, y + 94f, "AUTO",
                         "Doors, boarding & stops", accent);
-                    DrawPracticeControlRow(card, y + 188f, keyboard ? TutorialKeyboardKey(4, seat) : "LB",
+                    DrawPracticeControlRow(card, y + 188f, keyboard ? TutorialKeyboardKey(4, seat) : "A",
                         "Hold to boost", accent);
                     DrawPracticeControlRow(card, y + 282f, keyboard ? TutorialKeyboardKey(7, seat) : "B",
                         "Kick selected rider", accent);
@@ -1017,7 +1017,7 @@ namespace CrazyElevator.Managers
             DrawKeyboardHint(new Rect(1110, 220, 380, 110), "B", "KICK");
             DrawKeyboardHint(new Rect(210, 365, 380, 110), "DOWN", "SELECT PASSENGER");
             DrawKeyboardHint(new Rect(660, 365, 380, 110), "RB", "REPAIR");
-            DrawKeyboardHint(new Rect(1110, 365, 380, 110), "LB", "SPEED BOOST");
+            DrawKeyboardHint(new Rect(1110, 365, 380, 110), "A", "SPEED BOOST");
             DrawKeyboardHint(new Rect(570, 510, 560, 110), "START", "PAUSE");
         }
 

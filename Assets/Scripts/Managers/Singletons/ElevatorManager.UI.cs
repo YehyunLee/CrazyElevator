@@ -1786,7 +1786,7 @@ namespace CrazyElevator.Managers
         string GameplayDownKey => GameplayUsesWasd ? "S" : "↓";
         string GameplayKickoutKey => GameplayUsesKeyboard ? (Seat == 1 ? "," : "I") : "B";
         string GameplayRepairKey => GameplayUsesKeyboard ? (Seat == 1 ? ";" : "R") : "RB";
-        string GameplayBoostKey => GameplayUsesKeyboard ? (Seat == 1 ? "RIGHT SHIFT" : "SHIFT") : "LB";
+        string GameplayBoostKey => GameplayUsesKeyboard ? (Seat == 1 ? "RIGHT SHIFT" : "SHIFT") : "A";
 
         void DrawGameplayKeyHint(Rect rect, string key)
         {
@@ -1864,8 +1864,10 @@ namespace CrazyElevator.Managers
             x += holdRect.width + gap;
 
             var iconRect = new Rect(x, rect.center.y - iconHeight * .5f, iconWidth, iconHeight);
-            DrawGameplayBumperIcon(iconRect);
-            MenuPresentation.Label(iconRect, new GUIContent("LB"), buttonStyle, MenuPresentation.Paper);
+            // The A face button: a round icon.
+            DrawGameplayBumperIcon(new Rect(iconRect.center.x - iconRect.height * .5f, iconRect.y,
+                iconRect.height, iconRect.height));
+            MenuPresentation.Label(iconRect, new GUIContent("A"), buttonStyle, MenuPresentation.Paper);
             x += iconWidth + gap;
 
             var speedRect = new Rect(x, rect.y, speedWidth + 2f, rect.height);

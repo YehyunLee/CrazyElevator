@@ -1145,7 +1145,7 @@ namespace CrazyElevator.Managers
             if (step == 7 && !actor.HasSelectedBoardedPassenger)
                 return keyboard ? "CLICK RIDER" : "STICK";
             if (step == 4 || step == 8)
-                return !keyboard ? "STICK ↑ + LB" : actor.Seat == 0 ? "W + SHIFT" : "↑ + R SHIFT";
+                return !keyboard ? "STICK ↑ + A" : actor.Seat == 0 ? "W + SHIFT" : "↑ + R SHIFT";
             if (keyboard) return TutorialExampleKey(step, actor.Seat, index);
             if (step == 7) return "B";
             return "STICK " + TutorialExampleKey(step, 1, index);
