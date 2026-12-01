@@ -681,7 +681,7 @@ namespace CrazyElevator.Managers
             routeBoostPulse = Mathf.MoveTowards(routeBoostPulse, 0f, dt * 1.55f);
             if (phase == Phase.Moving)
             {
-                float clock = Time.unscaledTime;
+                float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
                 float strength = shaftTravelShake * travelShakeBlend;
                 cameraLocal += new Vector3(Mathf.Sin(clock * 15f), Mathf.Sin(clock * 21f) * .65f, 0f)
                     * strength;
@@ -885,7 +885,7 @@ namespace CrazyElevator.Managers
         void DrawSpeedStreaks(Rect view, float size, bool sideways, int direction)
         {
             int count = Mathf.RoundToInt(Mathf.Lerp(6f, 24f, speedFx));
-            float clock = Time.unscaledTime * Mathf.Lerp(1.1f, 3.4f, speedFx);
+            float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime * Mathf.Lerp(1.1f, 3.4f, speedFx);
             for (int i = 0; i < count; i++)
             {
                 float lane = Hash01(i * 7 + 1);
@@ -921,7 +921,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < 4; i++)
             {
                 float across = (i + .5f) / 4f;
-                float flicker = Mathf.Lerp(.65f, 1f, Hash01(i * 5 + Mathf.FloorToInt(Time.unscaledTime * 18f)));
+                float flicker = Mathf.Lerp(.65f, 1f, Hash01(i * 5 + Mathf.FloorToInt(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 18f)));
                 float trail = length * flicker;
                 Color streak = Color.Lerp(accent, MenuPresentation.Paper, across * .45f);
                 streak.a = .65f * speedFx;

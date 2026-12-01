@@ -63,7 +63,7 @@ namespace CrazyElevator.Managers
                 && !MenuManager.TutorialActive && !player.ShiftFinished
                 && session.MainTimer > 0f && session.MainTimer <= GameManager.FinalCountdownSeconds;
             float target = finalSeconds && !tutorialMode && !preRoundMusicActive ? FinalSecondsPitch : 1f;
-            music.pitch = Mathf.MoveTowards(music.pitch, target, Time.unscaledDeltaTime * (target > music.pitch ? .12f : .5f));
+            music.pitch = Mathf.MoveTowards(music.pitch, target, CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime * (target > music.pitch ? .12f : .5f));
         }
 
         void Update()
@@ -95,7 +95,7 @@ namespace CrazyElevator.Managers
                 bass = Mathf.Max(bass, spectrum[i]);
 
             // Compare each hit to the track's recent bass level so different mixes can drive the glow.
-            float dt = Time.unscaledDeltaTime;
+            float dt = CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             averageBass = Mathf.Lerp(averageBass, bass, 1f - Mathf.Exp(-dt / .6f));
             float hit = Mathf.Clamp01((bass - averageBass * 1.1f) / Mathf.Max(.001f, averageBass));
             float response = hit > BassPulse ? .035f : .23f;
@@ -105,7 +105,7 @@ namespace CrazyElevator.Managers
         void UpdateFade()
         {
             if (!fading) return;
-            fadeElapsed += Time.unscaledDeltaTime;
+            fadeElapsed += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             float t = fadeDuration <= 0f ? 1f : Mathf.Clamp01(fadeElapsed / fadeDuration);
             music.volume = Mathf.Lerp(fadeStartVolume, fadeTargetVolume, t);
             if (t < 1f) return;

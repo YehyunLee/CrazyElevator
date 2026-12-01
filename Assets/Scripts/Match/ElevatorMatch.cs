@@ -118,9 +118,9 @@ namespace CrazyElevator.Match
             }
             // CPU matches are only launchable from the Unity Editor's dev menu.
 #if UNITY_EDITOR
-            bool cpuRival = MenuManager.ConsumeDevelopmentCpuRivalRequest();
+            bool cpuRival = MenuManager.ConsumeDevelopmentCpuRivalRequest() || CrazyElevator.Trailer.TrailerHooks.Active;
 #else
-            const bool cpuRival = false;
+            bool cpuRival = CrazyElevator.Trailer.TrailerHooks.Active;
 #endif
             MenuManager.ConsumePlayerTwoRequest();
             humanPlayer = true;
@@ -132,7 +132,8 @@ namespace CrazyElevator.Match
                 enabled = false;
                 return;
             }
-            player.ConfigureMatch(this, 0, false);
+            player.ConfigureMatch(this, 0, CrazyElevator.Trailer.TrailerHooks.Active);
+            if (CrazyElevator.Trailer.TrailerHooks.Active) player.gameObject.AddComponent<NpcElevator>().game = player;
             CreateRival();
             collisionClip = CreateCollisionClip();
             collisionParticles = CreateCollisionParticles(player.sceneView.exteriorCar.parent);
@@ -183,10 +184,8 @@ namespace CrazyElevator.Match
             Rival.sceneView = rivalView;
             player.CopyMatchSettingsTo(Rival);
             Rival.ConfigureMatch(this, 1, !humanRival);
-#if UNITY_EDITOR
             if (!humanRival)
                 actor.AddComponent<NpcElevator>().game = Rival;
-#endif
             actor.SetActive(true);
             ApplyCarTrim(source, playerOneCarTrim);
             ApplyCarTrim(rivalView, playerTwoCarTrim);
@@ -221,7 +220,7 @@ namespace CrazyElevator.Match
             if (MenuManager.TutorialActive || Paused || MenuManager.IsOpen) return;
             if (!hitStopActive && !Mathf.Approximately(Time.timeScale, 1f)) return;
             hitStopActive = true;
-            hitStopUntil = Mathf.Max(hitStopUntil, Time.unscaledTime + seconds);
+            hitStopUntil = Mathf.Max(hitStopUntil, CrazyElevator.Trailer.TrailerTime.UnscaledTime + seconds);
             Time.timeScale = HitStopTimeScale;
         }
 
@@ -236,11 +235,11 @@ namespace CrazyElevator.Match
 
         void Update()
         {
-            if (hitStopActive && (Time.unscaledTime >= hitStopUntil || Paused || MenuManager.IsOpen))
+            if (hitStopActive && (CrazyElevator.Trailer.TrailerTime.UnscaledTime >= hitStopUntil || Paused || MenuManager.IsOpen))
                 EndHitStop();
             if (!enabled || player == null) return;
             if (Paused || MenuManager.IsOpen) return;
-            float dt = Time.unscaledDeltaTime;
+            float dt = CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             if (dimensionRevealActive)
             {
                 UpdateDimensionReveal(dt);
@@ -300,7 +299,7 @@ namespace CrazyElevator.Match
             if (Finished && resultRevealStartedAt < 0f)
             {
                 GameManager.Instance?.RecordRoundResult(player.Points, Rival.Points);
-                resultRevealStartedAt = Time.unscaledTime;
+                resultRevealStartedAt = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
                 resultActionSelection = 0;
                 resultActionMoveHeld = false;
                 resultActionMoveRepeatTimer = 0f;
@@ -353,6 +352,7 @@ namespace CrazyElevator.Match
         public void StartMatch()
         {
             GameManager.Instance?.ResetMatchProgress();
+            CrazyElevator.Trailer.TrailerDirector.PrepareMatch(GameManager.Instance);
             BeginRound();
         }
 
@@ -736,7 +736,7 @@ namespace CrazyElevator.Match
         }
 
         float ResultRevealTime => resultRevealStartedAt < 0f
-            ? 0f : Time.unscaledTime - resultRevealStartedAt;
+            ? 0f : CrazyElevator.Trailer.TrailerTime.UnscaledTime - resultRevealStartedAt;
 
         public void TogglePause()
         {
@@ -1712,7 +1712,7 @@ namespace CrazyElevator.Match
             }
             bool vip = rider.IsVip;
             Color accent = vip ? Gold : MenuPresentation.Brass;
-            float clock = Time.unscaledTime;
+            float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             float unit = Mathf.Clamp(body.height / 130f, .75f, 1.35f) * scale;
 
             // Tag content and size.
@@ -1759,7 +1759,7 @@ namespace CrazyElevator.Match
         {
             if (Event.current.type != EventType.Repaint || !actor.TryGetTurnPreview(out Vector3 world, out int direction)
                 || !TryProjectMapPoint(camera, view, world, out Vector2 point)) return;
-            float nudge = Mathf.Sin(Time.unscaledTime * 8f) * 5f * scale * direction;
+            float nudge = Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 8f) * 5f * scale * direction;
             Vector2 size = new Vector2(46f, 30f) * scale;
             Rect chip = new Rect(point + new Vector2(nudge, 0f) - size * .5f, size);
             MenuPresentation.Card(chip, SeatAccent(seat), false, 3f * scale);
@@ -1920,7 +1920,7 @@ namespace CrazyElevator.Match
             float size = 44f * scale;
             if (targetVisible)
             {
-                float clock = Time.unscaledTime;
+                float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
                 float bob = Mathf.Sin(clock * 6f) * 4f * scale;
                 DrawVipIcon(marker + Vector2.up * (bob - 16f * scale), size);
                 Vector3 landing = camera.WorldToScreenPoint(worldPosition);
@@ -2072,10 +2072,10 @@ namespace CrazyElevator.Match
         {
             if (Event.current.type != EventType.Repaint || Finished) return;
             float scale = MatchHudScale;
-            float furious = actor.JobSecurity <= 0f ? .5f + .5f * Mathf.Sin(Time.unscaledTime * 10f) : 0f;
+            float furious = actor.JobSecurity <= 0f ? .5f + .5f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 10f) : 0f;
             Rect chip = new Rect(tile.x + tile.width * .12f, SharedRoundStatusRect.yMax + 4f * scale,
                 tile.width * .76f, BossChipHeight);
-            chip.x += Mathf.Sin(Time.unscaledTime * 40f) * 2f * scale * furious;
+            chip.x += Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 40f) * 2f * scale * furious;
             MenuPresentation.Card(chip, actor.BossMoodColour, furious > .5f, 2f * scale);
             var style = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * scale)) };
             DrawHudLabel(chip, actor.BossMoodText, style, MenuPresentation.Ink);
@@ -2486,7 +2486,7 @@ namespace CrazyElevator.Match
             }
             else
             {
-                resultActionMoveRepeatTimer -= Time.unscaledDeltaTime;
+                resultActionMoveRepeatTimer -= CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             }
             resultActionMoveHeld = true;
         }

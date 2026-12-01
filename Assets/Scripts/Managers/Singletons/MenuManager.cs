@@ -228,6 +228,15 @@ namespace CrazyElevator.Managers
                 showControllerInstructionsOnLoad = false;
             }
 #endif
+            if (CrazyElevator.Trailer.TrailerHooks.Active)
+            {
+                sessionReady = true;
+                IsOpen = false;
+                startDuelOnLoad = true;
+                playerTwoHumanOnLoad = false;
+                tutorialOnLoad = false;
+                showControllerInstructionsOnLoad = false;
+            }
         }
 
         void Awake()
@@ -291,7 +300,7 @@ namespace CrazyElevator.Managers
         {
             UpdateTransitionFade();
             menuFadeAlpha = Mathf.MoveTowards(menuFadeAlpha, 0f,
-                Time.unscaledDeltaTime / MenuFadeSeconds);
+                CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime / MenuFadeSeconds);
             if (tutorialActive)
             {
                 UpdateTutorial();
@@ -336,7 +345,7 @@ namespace CrazyElevator.Managers
             }
             if (launching)
             {
-                launchTimer += Time.unscaledDeltaTime;
+                launchTimer += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                 if (launchTimer >= LaunchSeconds) SelectAndStart(true);
                 return;
             }
@@ -430,7 +439,7 @@ namespace CrazyElevator.Managers
                 || playerTwoInput.StartPressed || playerTwoInput.ConfirmPressed
                 || playerTwoMenuStart || keyboardMenuConfirm))
                 ActivateTitleSelection();
-            if (choosingMode) transition = Mathf.Min(TransitionSeconds, transition + Time.unscaledDeltaTime);
+            if (choosingMode) transition = Mathf.Min(TransitionSeconds, transition + CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime);
             SyncTitleButtons();
         }
 
@@ -652,7 +661,7 @@ namespace CrazyElevator.Managers
         void UpdateTransitionFade()
         {
             if (!transitionFadeActive) return;
-            transitionFadeElapsed += Time.unscaledDeltaTime;
+            transitionFadeElapsed += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             float progress = transitionFadeDuration <= 0f ? 1f
                 : Mathf.Clamp01(transitionFadeElapsed / transitionFadeDuration);
             transitionFadeAlpha = Mathf.SmoothStep(0f, 1f, progress);
@@ -712,7 +721,7 @@ namespace CrazyElevator.Managers
             }
 
             bool moving = Mathf.Abs(navigation.y) >= .55f;
-            pauseRepeatTimer -= Time.unscaledDeltaTime;
+            pauseRepeatTimer -= CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             if (moving && (!pauseMoveHeld || pauseRepeatTimer <= 0f))
             {
                 pauseSelection = (pauseSelection + (navigation.y < 0 ? 1 : 2)) % 3;
@@ -1258,7 +1267,7 @@ namespace CrazyElevator.Managers
         {
             GUI.BeginGroup(rect);
             Panel(new Rect(0, 0, rect.width, rect.height), new Color(29f / 255f, 40f / 255f, 38f / 255f, alpha));
-            float offset = Mathf.Repeat(Time.unscaledTime * 130f, 160f);
+            float offset = Mathf.Repeat(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 130f, 160f);
             for (float y = offset - 160f; y < rect.height; y += 160f)
                 Panel(new Rect(0, y, rect.width, 18), new Color(12f / 255f, 55f / 255f, 48f / 255f, alpha));
             GUI.EndGroup();

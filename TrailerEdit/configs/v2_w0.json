@@ -1,0 +1,21 @@
+{
+ "round": 3,
+ "fps": 60,
+ "width": 1920,
+ "height": 1080,
+ "quality": 80,
+ "postRollSeconds": 3,
+ "captureSeconds": 98,
+ "outDir": "captures/v2_w0",
+ "take": "v2_w0",
+ "world": 0,
+ "seed": 101,
+ "rigs": [
+  "chaseA",
+  "chaseB",
+  "rideA",
+  "rideB"
+ ],
+ "recordFrom": 3.0,
+ "recordTo": 16.5
+}

@@ -1,0 +1,6 @@
+# Large, regenerable trailer files: keep them out of git
+captures/
+out/
+logs/
+__pycache__/
+.DS_Store

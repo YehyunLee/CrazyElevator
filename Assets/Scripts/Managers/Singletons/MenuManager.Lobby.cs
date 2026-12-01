@@ -40,7 +40,7 @@ namespace CrazyElevator.Managers
         void UpdateLobbyCharacterNavigation(int seat, float horizontal)
         {
             if (InputManager.Instance != null && InputManager.Instance.ControllerActiveThisFrame(seat))
-                lobbyControllerActivityUntil[seat] = Time.unscaledTime + .8f;
+                lobbyControllerActivityUntil[seat] = CrazyElevator.Trailer.TrailerTime.UnscaledTime + .8f;
             int direction = Mathf.Abs(horizontal) >= .55f ? (horizontal < 0f ? -1 : 1) : 0;
             if (direction != 0 && direction != lobbyHeldDirection[seat])
                 StepLobbyCharacter(seat, direction);
@@ -186,7 +186,7 @@ namespace CrazyElevator.Managers
         {
             card.y += descent;
             confirm.y += descent;
-            bool identifying = !launching && Time.unscaledTime < lobbyControllerActivityUntil[seat];
+            bool identifying = !launching && CrazyElevator.Trailer.TrailerTime.UnscaledTime < lobbyControllerActivityUntil[seat];
             MenuPresentation.Plaque(card, identifying ? accent : MenuPresentation.Brass,
                 MenuPresentation.Metal, 10f);
             MenuPresentation.Paint(Expand(card, -10f), LobbyShadow);

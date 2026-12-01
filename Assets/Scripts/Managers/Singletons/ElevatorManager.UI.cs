@@ -825,7 +825,7 @@ namespace CrazyElevator.Managers
             // The surge (~.24) fills most of the cabin; the rust level sits around the knees.
             float fill = Mathf.Clamp01(height * 3.4f) * .88f;
             float fade = Mathf.Clamp01(height / .035f);
-            float clock = Time.unscaledTime;
+            float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             float wave = Mathf.Sin(clock * 4.5f) * car.height * .02f;
             float waterTop = car.yMax - car.height * fill + wave;
             Color old = GUI.color;
@@ -867,7 +867,7 @@ namespace CrazyElevator.Managers
             float blendOut = 1f - Mathf.Clamp01(cameraViewBlend);
             if (blendOut <= .01f) return;
             float fade = Mathf.Clamp01(height / .035f);
-            float wave = Mathf.Sin(Time.unscaledTime * 4.5f) * view.height * .008f;
+            float wave = Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 4.5f) * view.height * .008f;
             float waterTop = view.height * (1f - height) + wave;
             Color old = GUI.color;
             GUI.color = new Color(.08f, .72f, .82f, .48f * fade * blendOut);
@@ -879,7 +879,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < 24; i++)
             {
                 float x = view.x + i * segmentWidth;
-                float crest = Mathf.Sin(i * .82f + Time.unscaledTime * 5f) * view.height * .006f;
+                float crest = Mathf.Sin(i * .82f + CrazyElevator.Trailer.TrailerTime.UnscaledTime * 5f) * view.height * .006f;
                 GUI.DrawTexture(new Rect(x, waterTop + crest, segmentWidth * .72f, Mathf.Max(2f, view.height * .006f)), Texture2D.whiteTexture);
             }
             GUI.color = old;
@@ -1013,7 +1013,7 @@ namespace CrazyElevator.Managers
         // Reward tokens fly from the delivery point to this player's score tile.
         public void DrawScoreFlights(float viewWidth, float viewHeight, Vector2 scoreAnchor)
         {
-            float now = Time.unscaledTime;
+            float now = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             for (int i = scoreFlights.Count - 1; i >= 0; i--)
                 if (now - scoreFlights[i].StartedAt >= ScoreFlightDuration)
                     scoreFlights.RemoveAt(i);
@@ -1148,7 +1148,7 @@ namespace CrazyElevator.Managers
         // Screen-space points stay readable while the 3D passenger exits.
         void DrawDeliveryPopups(float viewWidth, float viewHeight)
         {
-            float now = Time.unscaledTime;
+            float now = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             for (int i = deliveryPopups.Count - 1; i >= 0; i--)
                 if (now - deliveryPopups[i].StartedAt >= DeliveryPopupDuration)
                     deliveryPopups.RemoveAt(i);

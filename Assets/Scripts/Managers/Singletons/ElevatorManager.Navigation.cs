@@ -733,7 +733,7 @@ namespace CrazyElevator.Managers
             Vector2 left = GuiPoint(new Vector3(x - halfWidth, y + .1f, BeaconDepth), out _);
             Vector2 right = GuiPoint(new Vector3(x + halfWidth, y + .1f, BeaconDepth), out _);
             Vector2 top = GuiPoint(new Vector3(x, y + 4.2f, BeaconDepth), out _);
-            float pulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 6f);
+            float pulse = .5f + .5f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 6f);
             Rect bar = Rect.MinMaxRect(Mathf.Min(left.x, right.x), left.y - 6f * size,
                 Mathf.Max(left.x, right.x), left.y + 2f * size);
             ClippedPanel(Rect.MinMaxRect(bar.xMin, top.y, bar.xMax, bar.yMin), view,
@@ -741,7 +741,7 @@ namespace CrazyElevator.Managers
             ClippedPanel(bar, view, new Color(Gold.r, Gold.g, Gold.b, .6f + .4f * pulse));
 
             float arrow = 34f * size;
-            float bounce = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5f)) * 8f * size;
+            float bounce = Mathf.Abs(Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 5f)) * 8f * size;
             Vector2 arrowCentre = new Vector2(top.x, top.y - arrow * .5f - bounce);
             DrawBeaconArrow(arrowCentre, 90f, arrow);
             Vector2 tagSize = BeaconTagSize(size, label);
@@ -773,7 +773,7 @@ namespace CrazyElevator.Managers
             tag.position += shift;
             Vector2 arrowCentre = arrowBox.center + shift;
             if (inFront && (target - arrowCentre).sqrMagnitude > 1f) pointing = (target - arrowCentre).normalized;
-            float nudge = (.5f + .5f * Mathf.Sin(Time.unscaledTime * 7f)) * 6f * size;
+            float nudge = (.5f + .5f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 7f)) * 6f * size;
             DrawBeaconArrow(arrowCentre + pointing * nudge, Mathf.Atan2(pointing.y, pointing.x) * Mathf.Rad2Deg, arrow);
             DrawBeaconTag(ClampInto(view, tag), size, label, vip);
         }
