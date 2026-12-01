@@ -91,8 +91,11 @@ SHOTS = [
     ui(b(2), 1, sync=(36.55, b(3)), fx=['shake'], shake_at=b(3) - b(2), shake_amp=14, note='gameplay: crash'),
     shot(b(4), C, 'chaseA', at=46.45, note='syrup and a monster'),
     pop(b(6), 1, 92.98, note='RAGE QUIT!'),
-    shot(b(8), U, 'orbitA', at=18.3, note='whirlpool'),
-    ui(b(10), 4, sync=(62.52, b(11)), fx=['shake'], shake_at=b(11) - b(10), shake_amp=12, push=1.1, note='gameplay: crash'),
+    # the VIP: the game's own spotlight reveal, then a car takes the VIP aboard
+    shot(b(8), UI[4], 'screen', sync=(76.90, b(9)), zoom=(1.22, 1.28), centre=(.5, .48), nograde=True,
+         mute=['Elevator track collision', 'Collision Layer', 'gets point', 'Lane swish', 'Juice coin 8'],
+         note='VIP! +250 BONUS POINTS'),
+    shot(b(11), UI[4], 'screen', at=79.30, zoom=(1.42, 1.5), centre=(.33, .64), nograde=True, note='VIP ABOARD +250 ON DROP'),
     shot(b(12), S, 'rideA', sync=(37.90, b(13)), fx=['shake'], shake_at=b(13) - b(12), note='fastest crash'),
     # five worlds, one beat each, the player's view without HUD
     shot(b(14), WIDE[0], 'game', at=7.0, nograde=True, note='5 CRAZY WORLDS: office'),
