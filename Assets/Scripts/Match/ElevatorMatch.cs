@@ -1716,7 +1716,7 @@ namespace CrazyElevator.Match
             float unit = Mathf.Clamp(body.height / 130f, .75f, 1.35f) * scale;
 
             // Tag content and size.
-            Vector2 tagSize = vip ? new Vector2(62f, 62f) * unit : new Vector2(70f, 22f) * unit;
+            Vector2 tagSize = vip ? new Vector2(84f, 84f) * unit * (1f + .06f * Mathf.Sin(clock * 5f)) : new Vector2(70f, 22f) * unit;
             float gap = 8f * unit;
             float bob = Mathf.Sin(clock * 5f) * 4f * unit;
             float hudBottom = SharedShaftHudBottom + 6f * scale;
@@ -1736,10 +1736,10 @@ namespace CrazyElevator.Match
             {
                 Vector2 centre = tag.center;
                 DrawVipIcon(centre, tagSize.x);
-                Rect bonus = new Rect(centre.x - 26f * unit, tag.yMax - 4f * unit, 52f * unit, 18f * unit);
-                Fill(bonus, new Color(Ink.r, Ink.g, Ink.b, .92f));
-                var bonusStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * unit)) };
-                DrawHudLabel(bonus, "+250", bonusStyle, Gold);
+                Rect bonus = new Rect(centre.x - 44f * unit, tag.yMax - 4f * unit, 88f * unit, 24f * unit);
+                MenuPresentation.Card(bonus, Gold, true, 2f * unit);
+                var bonusStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(15f * unit)) };
+                DrawHudLabel(bonus, "VIP +250", bonusStyle, Ink);
                 return;
             }
             MenuPresentation.Card(tag, accent, false, 3f * unit);

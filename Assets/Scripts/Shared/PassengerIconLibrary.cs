@@ -86,6 +86,13 @@ namespace CrazyElevator.Shared
                 case "THIEF":
                     DrawLootBag(pixels, size, center, cream);
                     break;
+                case "CUPID":
+                case "POPSTAR":
+                    DrawSparkle(pixels, size, center, cream);
+                    break;
+                case "BUBBLER":
+                    DrawInk(pixels, size, center, cream);
+                    break;
                 case "COMET":
                     DrawSparkle(pixels, size, center, cream);
                     Line(pixels, size, center + new Vector2(10, 10), center + new Vector2(30, 30), cream, 4f);

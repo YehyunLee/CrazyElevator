@@ -8,7 +8,9 @@ namespace CrazyElevator.Managers
     public sealed partial class ElevatorManager
     {
         const float AbilityIntroDuration = 3.5f;
-        public const float VipIntroDuration = 1.65f;
+        // Long enough to read: zoom, VIP! stamp, +250 banner.
+        public const float VipIntroDuration = 3.4f;
+        float vipIntroCueTime;
         Transform abilityIntroPassenger, abilityIntroOpponent, abilityIntroOwnCar, abilityIntroBaby;
         StarfishImpairmentView abilityIntroRepairGauge;
         bool abilityIntroInGallery;
@@ -294,7 +296,7 @@ namespace CrazyElevator.Managers
             if (abilityIntroVipCamera == null || abilityIntroVipWorld == null
                 || abilityIntroVipTexture == null) return;
 
-            float zoom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .85f, time));
+            float zoom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, 1.5f, time));
             const float exteriorDistance = 36f;
             Vector3 cameraPosition = abilityIntroVipFocus
                 - abilityIntroVipWorld.forward * exteriorDistance
@@ -340,6 +342,43 @@ namespace CrazyElevator.Managers
                     if (abilityIntroVipOccluders[i] != null)
                         abilityIntroVipOccluders[i].enabled = abilityIntroVipOccluderStates[i];
             }
+        }
+
+        // A gold VIP! stamp slams onto the shot, then a +250 banner pulses under it.
+        void DrawVipStamp(Rect frame, float time, float fade)
+        {
+            float stamp = Mathf.Clamp01((time - 1.3f) / .25f);
+            if (stamp <= 0f) return;
+            float pop = 1f + 1.2f * (1f - stamp) * (1f - stamp);
+            Vector2 centre = new Vector2(frame.center.x, frame.y + frame.height * .16f);
+            Matrix4x4 before = GUI.matrix;
+            Color previous = GUI.color;
+            GUI.matrix = before * Matrix4x4.TRS(centre, Quaternion.Euler(0f, 0f, -6f), Vector3.one * pop)
+                * Matrix4x4.Translate(-centre);
+            float w = frame.height * .42f, h = frame.height * .17f;
+            Rect card = new Rect(centre.x - w * .5f, centre.y - h * .5f, w, h);
+            GUI.color = new Color(1f, 1f, 1f, fade * stamp);
+            MenuPresentation.Card(card, Gold, true, h * .08f);
+            var big = new GUIStyle(large) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(h * .72f) };
+            big.normal.textColor = MenuPresentation.DisplayColor(Ink);
+            GUI.Label(card, "VIP!", big);
+            GUI.matrix = before;
+            // +250 BONUS banner.
+            float bonus = Mathf.Clamp01((time - 1.7f) / .25f);
+            if (bonus > 0f)
+            {
+                float beat = 1f + .06f * Mathf.Sin(time * 9f);
+                Vector2 at = new Vector2(centre.x, card.yMax + h * .55f);
+                GUI.matrix = before * Matrix4x4.TRS(at, Quaternion.identity, Vector3.one * beat) * Matrix4x4.Translate(-at);
+                var bonusStyle = new GUIStyle(large) { alignment = TextAnchor.MiddleCenter, fontSize = Mathf.RoundToInt(h * .42f) };
+                Rect banner = new Rect(at.x - w, at.y - h * .3f, w * 2f, h * .6f);
+                bonusStyle.normal.textColor = MenuPresentation.DisplayColor(new Color(0f, 0f, 0f, .6f * fade * bonus));
+                GUI.Label(new Rect(banner.x + 3f, banner.y + 4f, banner.width, banner.height), "+250 BONUS POINTS", bonusStyle);
+                bonusStyle.normal.textColor = MenuPresentation.DisplayColor(new Color(Gold.r, Gold.g, Gold.b, fade * bonus));
+                GUI.Label(banner, "+250 BONUS POINTS", bonusStyle);
+                GUI.matrix = before;
+            }
+            GUI.color = previous;
         }
 
         static bool IsVipElevatorRenderer(Transform renderer, Transform car)
@@ -391,7 +430,7 @@ namespace CrazyElevator.Managers
                 float pulse = 1f + Mathf.Sin(time * 4.5f) * .025f;
                 ring = new Rect(ring.center.x - diameter * pulse * .5f,
                     ring.center.y - diameter * pulse * .5f, diameter * pulse, diameter * pulse);
-                float ringFade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.32f, .8f, time));
+                float ringFade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.6f, 1.3f, time));
                 DrawVipFocusRing(ring, Gold, fade * ringFade);
             }
             GUI.color = oldColor;
@@ -427,6 +466,16 @@ namespace CrazyElevator.Managers
         {
             if (abilityIntroKind == "VIP")
             {
+                // Chime as the shot opens, fanfare on the VIP! stamp, coins on the bonus.
+                SfxManager sfx = SfxManager.Instance;
+                if (time < vipIntroCueTime) vipIntroCueTime = 0f;
+                if (sfx != null && Seat == 0)
+                {
+                    if (vipIntroCueTime < .1f && time >= .1f) sfx.PlayWorldSelected();
+                    if (vipIntroCueTime < 1.3f && time >= 1.3f) sfx.PlayStartStinger();
+                    if (vipIntroCueTime < 1.75f && time >= 1.75f) sfx.PlayComboCoin(8, .7f);
+                }
+                vipIntroCueTime = time;
                 AnimateVipLocationShot(time);
                 return;
             }
@@ -585,6 +634,11 @@ namespace CrazyElevator.Managers
                 case "OCTOPUS": return "Inks the rival elevator";
                 case "THIEF": return "Steals the rival's points";
                 case "COMET": return "Drops a star on the rival";
+                case "COFFEE": return "Coffee break: refills everyone's patience";
+                case "BUBBLER": return "Bubble gun traps the rival car";
+                case "CUPID": return "+40 for every other on-time drop";
+                case "ROBOT": return "Magnet pulls coins and turbos";
+                case "POPSTAR": return "+30 per passenger aboard at drop-off";
             }
             foreach (SharedRider rider in AllRiders)
             {
@@ -702,7 +756,10 @@ namespace CrazyElevator.Managers
             GUI.DrawTexture(frame, introTexture,
                 playerPane ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop);
             if (abilityIntroKind == "VIP")
+            {
                 DrawVipSpotlight(frame, time, fade);
+                DrawVipStamp(frame, time, fade);
+            }
 
             DrawAbilityVisuals(frame, time, fade);
             GUI.color = new Color(1f, 1f, 1f, fade);
@@ -711,7 +768,7 @@ namespace CrazyElevator.Managers
             var textStyle = new GUIStyle(large) { alignment = TextAnchor.MiddleCenter,
                 fontSize = Mathf.Clamp(Mathf.RoundToInt(Mathf.Min(view.height * .038f, view.width * .048f)), 18, 42), wordWrap = false };
             string message = abilityIntroKind == "VIP" && abilityIntroVip != null
-                ? "F" + StopTag(abilityIntroVip.Origin, abilityIntroVip.OriginStop) + "    ·    +250"
+                ? "PICK UP AT F" + StopTag(abilityIntroVip.Origin, abilityIntroVip.OriginStop) + "  ·  FIRST CAR GETS +250"
                 : abilityIntroKind == "HUNTER" ? "STUNS MONSTERS"
                 : abilityIntroKind == "DIVER" ? "BLOCKS TORNADOES"
                 : abilityIntroKind == "BOUNCER" ? "STRONGER BUMPS"

@@ -17,9 +17,9 @@ namespace CrazyElevator.EditorTools
         static readonly Color InkDeep = C(70, 40, 110);
         static readonly Color StarYellow = C(255, 214, 72);
 
-        static readonly string[] RivalKinds = { "OCTOPUS", "THIEF", "COMET" };
+        static readonly string[] RivalKinds = { "OCTOPUS", "THIEF", "COMET", "COFFEE", "BUBBLER", "CUPID", "ROBOT", "POPSTAR" };
         // Bump when the accessories change so open editors rebuild the prefabs once.
-        const string RivalPrefabVersion = "RivalPassengers-v2";
+        const string RivalPrefabVersion = "RivalPassengers-v3";
 
         static string RivalPrefabPath(string kind) => ResourcePrefabFolder + "/Passenger-" + kind + ".prefab";
 
@@ -105,9 +105,81 @@ namespace CrazyElevator.EditorTools
                 }
             });
 
+            BuildRival("COFFEE", ResourcePrefabFolder + "/Passenger-INTERVIEW.prefab", (root, head) =>
+            {
+                // A takeaway coffee with steam, and a little name badge.
+                Vector3 hand = new Vector3(head.max.x + .08f, head.min.y - .45f, -head.size.z * .3f);
+                Cylinder(root, "Coffee cup", hand, V(.24f, .2f, .24f), White);
+                Cylinder(root, "Coffee sleeve", hand, V(.25f, .08f, .25f), Brown);
+                Cylinder(root, "Coffee lid", hand + V(0, .21f, 0), V(.26f, .03f, .26f), C(120, 80, 60));
+                for (int i = 0; i < 3; i++)
+                    Sphere(root, "Coffee steam " + i, hand + V(.03f * (i - 1), .34f + i * .1f, 0), Vector3.one * (.09f - i * .015f), C(240, 240, 240));
+                Cube(root, "Name badge", new Vector3(head.center.x + .14f, head.min.y - .32f, head.min.z - .02f), V(.18f, .1f, .03f), Gold);
+            });
+
+            BuildRival("BUBBLER", ConceptPrefabFolder + "/Passenger-ATLANTEAN.prefab", (root, head) =>
+            {
+                // Goggles, a bubble gun and a few bubbles floating up.
+                float eyes = Mathf.Lerp(head.min.y, head.max.y, .55f);
+                Cube(root, "Goggle band", new Vector3(head.center.x, eyes, head.center.z), V(head.size.x * 1.04f, .1f, head.size.z * 1.04f), OceanDark);
+                for (int side = -1; side <= 1; side += 2)
+                    Sphere(root, "Goggle " + side, new Vector3(head.center.x + side * head.size.x * .2f, eyes, head.min.z - .02f), V(.2f, .2f, .08f), Aqua);
+                Vector3 gun = new Vector3(head.max.x + .05f, head.min.y - .5f, -head.size.z * .45f);
+                Capsule(root, "Bubble gun", gun, V(.2f, .3f, .2f), C(255, 150, 200), V(90, 0, 0));
+                Cylinder(root, "Bubble gun nozzle", gun + V(0, 0, -.38f), V(.1f, .1f, .1f), Yellow, V(90, 0, 0));
+                Sphere(root, "Bubble gun tank", gun + V(0, .2f, .05f), Vector3.one * .18f, Aqua);
+                for (int i = 0; i < 3; i++)
+                    Sphere(root, "Bubble " + i, gun + V(-.1f * i, .45f + i * .22f, -.4f), Vector3.one * (.16f - i * .03f), C(200, 240, 255));
+            });
+
+            BuildRival("CUPID", ResourcePrefabFolder + "/Passenger-FAIRY.prefab", (root, head) =>
+            {
+                // A pink heart above the head and a red bow tie.
+                Vector3 heart = new Vector3(head.center.x, head.max.y + .3f, head.center.z);
+                Sphere(root, "Heart left", heart + V(-.08f, .05f, 0), V(.2f, .2f, .12f), C(255, 90, 150));
+                Sphere(root, "Heart right", heart + V(.08f, .05f, 0), V(.2f, .2f, .12f), C(255, 90, 150));
+                Cube(root, "Heart point", heart + V(0, -.06f, 0), V(.18f, .18f, .11f), C(255, 90, 150), V(0, 0, 45f));
+                Vector3 neck = new Vector3(head.center.x, head.min.y - .05f, head.min.z - .02f);
+                Cube(root, "Bow left", neck + V(-.09f, 0, 0), V(.14f, .1f, .04f), Coral, V(0, 0, 20f));
+                Cube(root, "Bow right", neck + V(.09f, 0, 0), V(.14f, .1f, .04f), Coral, V(0, 0, -20f));
+                Sphere(root, "Bow knot", neck, Vector3.one * .06f, Coral);
+            });
+
+            BuildRival("ROBOT", ResourcePrefabFolder + "/Passenger-ASTRONAUT.prefab", (root, head) =>
+            {
+                // An antenna, a visor and a red horseshoe magnet.
+                Vector3 top = new Vector3(head.center.x, head.max.y, head.center.z);
+                Cylinder(root, "Robot antenna", top + V(0, .15f, 0), V(.04f, .15f, .04f), Gray);
+                Sphere(root, "Robot antenna light", top + V(0, .34f, 0), Vector3.one * .12f, Coral);
+                float eyes = Mathf.Lerp(head.min.y, head.max.y, .5f);
+                Cube(root, "Robot visor", new Vector3(head.center.x, eyes, head.min.z - .02f), V(head.size.x * .7f, .12f, .05f), Aqua);
+                Vector3 magnet = new Vector3(head.max.x + .1f, head.min.y - .45f, -head.size.z * .3f);
+                Cube(root, "Magnet left arm", magnet + V(-.12f, .1f, 0), V(.09f, .3f, .1f), C(230, 60, 60));
+                Cube(root, "Magnet right arm", magnet + V(.12f, .1f, 0), V(.09f, .3f, .1f), C(230, 60, 60));
+                Cube(root, "Magnet base", magnet + V(0, -.07f, 0), V(.33f, .09f, .1f), C(230, 60, 60));
+                Cube(root, "Magnet tip left", magnet + V(-.12f, .28f, 0), V(.1f, .07f, .11f), Gray);
+                Cube(root, "Magnet tip right", magnet + V(.12f, .28f, 0), V(.1f, .07f, .11f), Gray);
+            });
+
+            BuildRival("POPSTAR", ResourcePrefabFolder + "/Passenger-ALIEN.prefab", (root, head) =>
+            {
+                // Star sunglasses and a microphone.
+                float eyes = Mathf.Lerp(head.min.y, head.max.y, .5f);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector3 lens = new Vector3(head.center.x + side * head.size.x * .2f, eyes, head.min.z - .03f);
+                    Cube(root, "Star lens " + side, lens, V(.17f, .17f, .04f), StarYellow);
+                    Cube(root, "Star lens point " + side, lens, V(.17f, .17f, .04f), StarYellow, V(0, 0, 45f));
+                }
+                Cube(root, "Glasses bridge", new Vector3(head.center.x, eyes, head.min.z - .03f), V(.12f, .03f, .03f), Ink);
+                Vector3 mic = new Vector3(head.max.x + .05f, head.min.y - .35f, -head.size.z * .35f);
+                Cylinder(root, "Mic handle", mic, V(.07f, .16f, .07f), Ink, V(0, 0, 20f));
+                Sphere(root, "Mic head", mic + V(-.06f, .18f, 0), Vector3.one * .15f, Gray);
+            });
+
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("Rebuilt rival passenger prefabs: Inky (OCTOPUS), Pip (THIEF), Cosmo (COMET).");
+            Debug.Log("Rebuilt passenger prefabs: Inky, Pip, Cosmo, Coffee Intern, Bubbles, Cupid, Robo, Popstar.");
         }
 
         static void BuildRival(string kind, string sourcePath, Action<Transform, Bounds> addAccessories)

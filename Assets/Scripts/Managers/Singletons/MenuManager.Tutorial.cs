@@ -888,6 +888,11 @@ namespace CrazyElevator.Managers
                 case "OCTOPUS": return "INKY THE OCTOPUS";
                 case "THIEF": return "PIP THE BANDIT";
                 case "COMET": return "COSMO THE STAR KID";
+                case "COFFEE": return "THE COFFEE INTERN";
+                case "BUBBLER": return "BUBBLES";
+                case "CUPID": return "CUPID";
+                case "ROBOT": return "ROBO";
+                case "POPSTAR": return "THE POPSTAR";
                 case "FAIRY": return "THE FAIRY";
                 case "GOBLIN": return "THE GOBLIN";
                 case "MUSHROOM": return "THE MUSHROOM";

@@ -488,6 +488,7 @@ namespace CrazyElevator.Managers
         {
             // Picking someone up calms the Boss a little (see ElevatorManager.Performance.cs).
             NudgeJobSecurity(.2f);
+            ApplyBoardingAbility(rider);
             AddCarSquashImpulse(new Vector2(1.1f, -1.3f));
             // Each passenger sparkles in their own colour as they hop aboard.
             EmitSparkles(CarTopWorld(), 9, rider != null ? PassengerAbilityAccent(rider) : (Color)new Color32(255, 232, 140, 255));

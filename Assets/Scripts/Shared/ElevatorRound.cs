@@ -45,6 +45,11 @@ namespace CrazyElevator.Shared
                 case PassengerFeature.InkSplat: return Kind == "OCTOPUS";
                 case PassengerFeature.Pickpocket: return Kind == "THIEF";
                 case PassengerFeature.StarStrike: return Kind == "COMET";
+                case PassengerFeature.CoffeeBreak: return Kind == "COFFEE";
+                case PassengerFeature.BubbleGun: return Kind == "BUBBLER";
+                case PassengerFeature.LoveArrow: return Kind == "CUPID";
+                case PassengerFeature.ItemMagnet: return Kind == "ROBOT";
+                case PassengerFeature.FanClub: return Kind == "POPSTAR";
                 default: return false;
             }
         }
@@ -272,7 +277,7 @@ namespace CrazyElevator.Shared
                     Add("Eli", "ELDERLY", "Please wait for me...", "SLOW", f, 1, 58, ElderlyArrivalSeconds, 4, 175);
                 if (world == PassengerTheme.Candy)
                     Add("The Trio", "GROUP", "All three or none!", "3X", f, 3, 32, 0, 5, 130);
-                if (world == PassengerTheme.Underwater) AddNewWorldRiders(f);
+                if (world == PassengerTheme.Underwater || world == PassengerTheme.Office) AddNewWorldRiders(f);
             }
         }
 
@@ -283,10 +288,14 @@ namespace CrazyElevator.Shared
         {
             PassengerTheme world = PassengerData.ThemeAtFloor(floor);
             int band = floor - floor / FloorsPerDimension * FloorsPerDimension;
-            if (world == PassengerTheme.Underwater)
+            // Every world has at least five passenger types (Candy's count).
+            if (world == PassengerTheme.Office)
+                AddNewWorldRider("Coffee Intern", "COFFEE", floor, 1);
+            else if (world == PassengerTheme.Underwater)
             {
                 // Alternate with the Grandma floors so each landing stays readable.
                 if (band % 2 == 1) AddNewWorldRider("Inky", "OCTOPUS", floor, 2);
+                AddNewWorldRider("Bubbles", "BUBBLER", floor, 0);
             }
             else if (world == PassengerTheme.Forest)
             {
@@ -294,12 +303,15 @@ namespace CrazyElevator.Shared
                 AddNewWorldRider("Goblin", "GOBLIN", floor, 1);
                 AddNewWorldRider("Mushroom", "MUSHROOM", floor, 2);
                 AddNewWorldRider("Pip", "THIEF", floor, 3);
+                AddNewWorldRider("Cupid", "CUPID", floor, 4);
             }
             else if (world == PassengerTheme.Space)
             {
                 AddNewWorldRider("Astronaut", "ASTRONAUT", floor, 3);
                 AddNewWorldRider("Alien", "ALIEN", floor, 4);
                 AddNewWorldRider("Cosmo", "COMET", floor, 5);
+                AddNewWorldRider("Robo", "ROBOT", floor, 0);
+                AddNewWorldRider("Popstar", "POPSTAR", floor, 1);
             }
         }
 
@@ -317,6 +329,11 @@ namespace CrazyElevator.Shared
                 "OCTOPUS" => ("Let's ink the other elevator!", "INK", 55f, 60),
                 "THIEF" => ("Shh... I'll pick their pocket.", "STEAL", 50f, 40),
                 "COMET" => ("Watch me bonk the rival!", "STAR", 55f, 60),
+                "COFFEE" => ("Coffee run! Everyone perks up.", "COFFEE", 50f, 60),
+                "BUBBLER" => ("Pew pew! Bubbles for the rival!", "BUBBLE", 55f, 60),
+                "CUPID" => ("Love is in the elevator!", "LOVE", 60f, 60),
+                "ROBOT" => ("Beep boop. Magnet online.", "MAGNET", 60f, 70),
+                "POPSTAR" => ("Everyone wants my autograph!", "FANS", 50f, 80),
                 _ => ("Take me to my floor.", "", 60f, 0)
             };
             Add(name, kind, request, badge, floor, 1, patience, 0f, color, bonus);

@@ -141,8 +141,8 @@ public static class NewWorldsChecks
         int max = min + ElevatorRound.PlayableFloorsPerDimension - 1;
         Require(round.MinFloor == min && round.MaxFloor == max && round.Floor == min,
             "Wrong floor range in world " + dimension);
-        string[] kinds = dimension == 3 ? new[] { "FAIRY", "GOBLIN", "MUSHROOM", "THIEF" }
-            : new[] { "ASTRONAUT", "ALIEN", "COMET" };
+        string[] kinds = dimension == 3 ? new[] { "FAIRY", "GOBLIN", "MUSHROOM", "THIEF", "CUPID" }
+            : new[] { "ASTRONAUT", "ALIEN", "COMET", "ROBOT", "POPSTAR" };
         Require(game.sceneView.forestVineSweep != null && game.sceneView.spaceGravitySweep != null,
             "Forest or Space event prefab is not assigned in ElevatorScene.");
         foreach (string kind in kinds)
@@ -159,7 +159,10 @@ public static class NewWorldsChecks
                 : kind == "MUSHROOM" ? PassengerFeature.ForestSporeGuard
                 : kind == "ASTRONAUT" ? PassengerFeature.GravityAnchor
                 : kind == "THIEF" ? PassengerFeature.Pickpocket
-                : kind == "COMET" ? PassengerFeature.StarStrike : PassengerFeature.UfoLink;
+                : kind == "COMET" ? PassengerFeature.StarStrike
+                : kind == "CUPID" ? PassengerFeature.LoveArrow
+                : kind == "ROBOT" ? PassengerFeature.ItemMagnet
+                : kind == "POPSTAR" ? PassengerFeature.FanClub : PassengerFeature.UfoLink;
             Require(rider.HasFeature(expectedFeature), kind + " is missing its world ability.");
             foreach (PassengerFeature feature in Enum.GetValues(typeof(PassengerFeature)))
                 if (feature != PassengerFeature.None && feature != expectedFeature)

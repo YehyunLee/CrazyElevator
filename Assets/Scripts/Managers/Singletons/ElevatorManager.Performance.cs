@@ -29,10 +29,15 @@ namespace CrazyElevator.Managers
             && !MenuManager.TutorialActive && round != null && !round.Finished && !paused
             && phase != Phase.Intro && phase != Phase.Countdown && phase != Phase.Results;
 
-        internal string BossMoodText => jobSecurity > .66f ? "BOSS: HAPPY"
-            : jobSecurity > .33f ? "BOSS: OK" : jobSecurity > 0f ? "BOSS: IMPATIENT" : "BOSS: FURIOUS!";
+        // The Boss's live performance grade: A+ right after a delivery, sliding
+        // through A, B, C and D while you slack, and F once the fines start.
+        internal string BossGrade => jobSecurity > .85f ? "A+" : jobSecurity > .68f ? "A" : jobSecurity > .5f ? "B"
+            : jobSecurity > .33f ? "C" : jobSecurity > 0f ? "D" : "F";
 
-        internal Color BossMoodColour => jobSecurity > .66f ? new Color32(130, 214, 120, 255)
+        internal string BossMoodText => jobSecurity <= 0f ? "GRADE F · FINED!" : "BOSS GRADE: " + BossGrade;
+
+        internal Color BossMoodColour => jobSecurity > .68f ? new Color32(130, 214, 120, 255)
+            : jobSecurity > .5f ? new Color32(190, 214, 100, 255)
             : jobSecurity > .33f ? MenuPresentation.Brass
             : jobSecurity > 0f ? new Color32(255, 150, 60, 255) : MenuPresentation.Coral;
 
@@ -43,7 +48,7 @@ namespace CrazyElevator.Managers
             if (jobSecurity < .33f && !jobWarningShown)
             {
                 jobWarningShown = true;
-                if (!IsNpc) ShowActionFeedback("THE BOSS IS WATCHING · DELIVER SOMEONE!", false, true);
+                if (!IsNpc) ShowActionFeedback("GRADE D! THE BOSS IS WATCHING · DELIVER SOMEONE!", false, true);
             }
             if (jobSecurity > 0f) return;
             slackFineClock -= dt;
@@ -52,7 +57,7 @@ namespace CrazyElevator.Managers
             int fine = Mathf.Min(SlackFine, Mathf.Max(0, round.Score));
             if (fine <= 0) return;
             round.Score -= fine;
-            ShowScorePenalty("SLACKING! -" + fine, fine);
+            ShowScorePenalty("GRADE F! SLACKING -" + fine, fine);
         }
 
         void RefillJobSecurity(OffboardResult result, int points)

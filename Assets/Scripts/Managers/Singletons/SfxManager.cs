@@ -383,6 +383,24 @@ namespace CrazyElevator.Managers
             PlaySfx(rageQuit, volume);
         }
 
+        // Bubbles' bubble gun: a quick rising bloop-bloop-bloop.
+        AudioClip bubbleShot;
+        internal void PlayBubbleShot(float volume)
+        {
+            bubbleShot ??= Synth("Bubble shot", .42f, (t, p) =>
+            {
+                float sum = 0f;
+                for (int i = 0; i < 3; i++)
+                {
+                    float k = t - i * .1f;
+                    if (k < 0f) continue;
+                    sum += Mathf.Sin(2f * Mathf.PI * (380f + i * 120f + 900f * k) * k) * Mathf.Exp(-k * 22f);
+                }
+                return sum * .45f;
+            });
+            PlaySfx(bubbleShot, volume);
+        }
+
         // Quick swish when changing between the two centre lanes.
         AudioClip laneSwish;
         internal void PlayLaneSwish(float volume)
@@ -495,6 +513,11 @@ namespace CrazyElevator.Managers
                 "OCTOPUS" => diver,
                 "THIEF" => goblin,
                 "COMET" => astronaut,
+                "COFFEE" => boss,
+                "BUBBLER" => diver,
+                "CUPID" => fairy,
+                "ROBOT" => astronaut,
+                "POPSTAR" => alien,
                 _ => null
             };
             PlaySfx(clip, volume);

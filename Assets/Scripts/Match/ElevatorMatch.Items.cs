@@ -30,6 +30,7 @@ namespace CrazyElevator.Match
         const int CoinPoints = 25;
         readonly List<ShaftItem> shaftItems = new List<ShaftItem>();
         float shaftItemClock = 5f;
+        float vipSparkleClock;
 
         bool ShaftItemsLive => Running && SharedShaftView && !Finished && !Paused && !MenuManager.TutorialActive
             && !dimensionRevealActive && !MenuManager.RoundPassengerIntroductionActive
@@ -42,6 +43,17 @@ namespace CrazyElevator.Match
                 if (Finished || MenuManager.TutorialActive) ClearShaftItems();
                 return;
             }
+            // The waiting VIP glitters gold so it reads from anywhere on screen.
+            vipSparkleClock -= dt;
+            if (vipSparkleClock <= 0f)
+            {
+                vipSparkleClock = .12f;
+                foreach (CrazyElevator.Shared.Rider rider in player.MatchRound.DuelPickups)
+                    if (rider.IsVip && !rider.Boarded && !rider.Resolved
+                        && player.TryGetWaitingPassengerWorldPosition(rider, out Vector3 vipWorld))
+                        player.SparkleAt(vipWorld + new Vector3(Random.Range(-2.5f, 2.5f), Random.Range(1f, 8f), -1f),
+                            new Color32(255, 214, 72, 255));
+            }
             shaftItemClock -= dt;
             if (shaftItemClock <= 0f)
             {
@@ -53,6 +65,12 @@ namespace CrazyElevator.Match
             {
                 ShaftItem item = shaftItems[i];
                 item.Life -= dt;
+                // Robo's magnet pulls coins and turbos toward its car (never oil).
+                if (item.Kind != ShaftItemKind.Oil)
+                    foreach (Game car in new[] { player, Rival })
+                        if (car != null && car.HasItemMagnet
+                            && (car.ShaftRoutePosition - item.Position).sqrMagnitude < 18f * 18f)
+                            item.Position = Vector2.MoveTowards(item.Position, car.ShaftRoutePosition, 14f * dt);
                 Game taker = TouchingCar(item);
                 if (taker != null)
                 {

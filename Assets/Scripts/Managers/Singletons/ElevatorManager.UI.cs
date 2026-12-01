@@ -1498,6 +1498,11 @@ namespace CrazyElevator.Managers
                 case "OCTOPUS": return "OCTOPUS";
                 case "THIEF": return "THIEF";
                 case "COMET": return "COMET";
+                case "COFFEE": return "COFFEE";
+                case "BUBBLER": return "BUBBLER";
+                case "CUPID": return "CUPID";
+                case "ROBOT": return "ROBOT";
+                case "POPSTAR": return "POPSTAR";
             }
             if (rider.HasFeature(PassengerFeature.SpeedSlow)) return "ELDERLY";
             if (rider.HasFeature(PassengerFeature.CryingBaby)) return "PREGNANT";
@@ -1530,6 +1535,11 @@ namespace CrazyElevator.Managers
                 case "OCTOPUS": return new Color32(176, 110, 235, 255);
                 case "THIEF": return new Color32(255, 200, 70, 255);
                 case "COMET": return new Color32(255, 222, 90, 255);
+                case "COFFEE": return new Color32(214, 160, 110, 255);
+                case "BUBBLER": return new Color32(140, 215, 255, 255);
+                case "CUPID": return new Color32(255, 130, 190, 255);
+                case "ROBOT": return new Color32(170, 190, 215, 255);
+                case "POPSTAR": return new Color32(255, 110, 220, 255);
             }
             if (rider.HasFeature(PassengerFeature.SpeedSlow)) return new Color32(255, 66, 65, 255);
             if (rider.HasFeature(PassengerFeature.CryingBaby)) return new Color32(255, 128, 34, 255);

@@ -26,11 +26,21 @@ namespace CrazyElevator.Managers
         const int SoloTrickBonus = 25;
 
         float inkedTime, starStunTime, expressBoostTime, inkPuffClock;
+        float bubbledTime, bubbleGunClock = 3f, bubblePuffClock;
+        const float BubbleSeconds = 1.6f;
+        const float BubbleSpeed = .2f;
+        const float BubbleGunCooldown = 6f;
+        const float BubbleGunRange = 30f;
+        const int LoveBonus = 40;
+        const int FanClubBonusPerRider = 30;
 
         // Folded into WorldHazardSpeedMultiplier, so it scales cruise, limit and acceleration.
         float RivalrySpeedMultiplier => (inkedTime > 0f ? InkSpeed : 1f)
             * (starStunTime > 0f ? StarStunSpeed : 1f)
+            * (bubbledTime > 0f ? BubbleSpeed : 1f)
             * (expressBoostTime > 0f ? ExpressSpeed : 1f);
+
+        internal bool HasItemMagnet => round != null && round.HasOnboardFeature(PassengerFeature.ItemMagnet);
 
         internal bool IsInked => inkedTime > 0f;
 
@@ -39,7 +49,21 @@ namespace CrazyElevator.Managers
             inkedTime = Mathf.Max(0f, inkedTime - dt);
             starStunTime = Mathf.Max(0f, starStunTime - dt);
             expressBoostTime = Mathf.Max(0f, expressBoostTime - dt);
+            bubbledTime = Mathf.Max(0f, bubbledTime - dt);
             if (dt <= 0f) return;
+            TickBubbleGun(dt);
+            // A bubbled car is wrapped in drifting bubbles.
+            if (bubbledTime > 0f)
+            {
+                bubblePuffClock -= dt;
+                if (bubblePuffClock <= 0f)
+                {
+                    bubblePuffClock = .1f;
+                    float angle = Random.value * Mathf.PI * 2f;
+                    Vector3 ring = new Vector3(Mathf.Cos(angle) * 3.2f, Mathf.Sin(angle) * 3.6f + 2f, 0f);
+                    EmitSparkles(ShaftWorldPosition + ring, 1, new Color32(170, 230, 255, 255));
+                }
+            }
             // An inked car trails a dark cloud so both players can see who got hit.
             if (inkedTime > 0f)
             {
@@ -66,6 +90,83 @@ namespace CrazyElevator.Managers
         void ResetRivalry()
         {
             inkedTime = starStunTime = expressBoostTime = inkPuffClock = 0f;
+            bubbledTime = bubblePuffClock = 0f;
+            bubbleGunClock = 3f;
+        }
+
+        // ---------- Bubbles: bubble gun ----------
+        void TickBubbleGun(float dt)
+        {
+            if (!RivalTricksAllowed || round == null || !round.HasOnboardFeature(PassengerFeature.BubbleGun)) return;
+            bubbleGunClock -= dt;
+            if (bubbleGunClock > 0f) return;
+            ElevatorManager target = TrickTarget();
+            if (target == null || !target.MovingInShaft
+                || (target.ShaftRoutePosition - ShaftRoutePosition).sqrMagnitude > BubbleGunRange * BubbleGunRange)
+            {
+                bubbleGunClock = .5f;  // Out of range: keep watching.
+                return;
+            }
+            bubbleGunClock = BubbleGunCooldown;
+            EmitBubbleShot(CarTopWorld(), target.CarTopWorld());
+            ShowActionFeedback("BUBBLE GUN! PEW!", true);
+            SfxManager.Instance?.PlayBubbleShot(IsNpc ? .45f : .75f);
+            if (target.round.HasOnboardFeature(PassengerFeature.BlocksTornado))
+            {
+                TrickBlocked(target, "DIVER POPPED THE BUBBLE!", "BUBBLE POPPED BY DIVER", new Color32(120, 210, 255, 255));
+                return;
+            }
+            target.ReceiveBubble();
+        }
+
+        internal void ReceiveBubble()
+        {
+            bubbledTime = BubbleSeconds;
+            travelVelocity *= BubbleSpeed;
+            railVelocity *= BubbleSpeed;
+            boostAxis = 0f; boostHeld = false;
+            ShowActionFeedback("BUBBLED! FLOATING...", false, true);
+            EmitPuffBurst(CarTopWorld(), 14, new Color32(190, 236, 255, 255), 4f);
+            AddCarSquashImpulse(new Vector2(1.6f, 1.6f));
+        }
+
+        // Bubbles stream from the shooter to the target car.
+        void EmitBubbleShot(Vector3 from, Vector3 to)
+        {
+            if (!JuiceVisible) return;
+            EnsureJuiceParticles();
+            if (puffParticles == null) return;
+            for (int i = 0; i < 10; i++)
+            {
+                float delay = i * .03f;
+                var bubble = new ParticleSystem.EmitParams
+                {
+                    position = from + Random.insideUnitSphere * .4f,
+                    velocity = (to - from) / (.4f + delay),
+                    startLifetime = .4f + delay,
+                    startSize = Random.Range(.5f, 1f),
+                    startColor = new Color32(170, 230, 255, 255)
+                };
+                puffParticles.Emit(bubble, 1);
+            }
+        }
+
+        // ---------- Coffee Intern: coffee break ----------
+        // Called whenever a passenger boards this car.
+        void ApplyBoardingAbility(Rider rider)
+        {
+            if (rider == null || round == null || !rider.HasFeature(PassengerFeature.CoffeeBreak)) return;
+            int refreshed = 0;
+            foreach (Rider other in round.Riders)
+            {
+                if (!round.Owns(other)) continue;
+                other.Remaining = other.Patience;
+                refreshed++;
+            }
+            ShowActionFeedback("COFFEE BREAK! PATIENCE REFILLED x" + refreshed, true, true);
+            EmitPuffBurst(CarTopWorld() + Vector3.up, 10, new Color32(200, 150, 100, 255), 2.5f);
+            EmitSparkles(CarTopWorld(), 8, new Color32(255, 240, 210, 255));
+            if (!IsNpc) SfxManager.Instance?.PlayComboCoin(3, .45f);
         }
 
         // Art to show for a trickster until its own prefab has been built.
@@ -74,6 +175,11 @@ namespace CrazyElevator.Managers
             "OCTOPUS" => "HANDYMAN",
             "THIEF" => "GOBLIN",
             "COMET" => "ASTRONAUT",
+            "COFFEE" => "INTERVIEW",
+            "BUBBLER" => "HANDYMAN",
+            "CUPID" => "FAIRY",
+            "ROBOT" => "ASTRONAUT",
+            "POPSTAR" => "ALIEN",
             _ => kind
         };
 
@@ -90,6 +196,33 @@ namespace CrazyElevator.Managers
         void ApplyRivalryDelivery(Rider rider, OffboardResult result, int points)
         {
             if (rider == null || result != OffboardResult.Happy || points <= 0 || !RivalTricksAllowed) return;
+            if (rider.IsVip)
+            {
+                ShowActionFeedback("VIP DELIVERED! +250 BONUS", true, true);
+                EmitConfetti(CarTopWorld(), 60, 1.2f);
+                PunchShaftZoom(1f);
+                if (!IsNpc) SfxManager.Instance?.PlayStartStinger();
+            }
+            // Cupid aboard: every other passenger delivered on time is a happy couple.
+            if (round.HasOnboardFeature(PassengerFeature.LoveArrow) && !rider.HasFeature(PassengerFeature.LoveArrow))
+            {
+                AwardBumpPoints(LoveBonus, CarTopWorld());
+                ShowActionFeedback("LOVE BONUS +" + LoveBonus, true);
+                EmitSparkles(CarTopWorld(), 12, new Color32(255, 130, 190, 255));
+            }
+            // Popstar: the fans aboard pay for autographs.
+            if (rider.HasFeature(PassengerFeature.FanClub))
+            {
+                int fans = 0;
+                foreach (Rider other in round.Riders) if (round.Owns(other)) fans++;
+                if (fans > 0)
+                {
+                    int bonus = fans * FanClubBonusPerRider;
+                    AwardBumpPoints(bonus, CarTopWorld());
+                    ShowActionFeedback("FAN CLUB! " + fans + " FANS +" + bonus, true, true);
+                    EmitConfetti(CarTopWorld(), 30, 1f);
+                }
+            }
             if (rider.Kind == "COURIER") GrantExpressBoost();
             if (rider.HasFeature(PassengerFeature.InkSplat)) InkTheRival();
             if (rider.HasFeature(PassengerFeature.Pickpocket)) PickpocketTheRival();
@@ -228,6 +361,8 @@ namespace CrazyElevator.Managers
             }
         }
 
+        internal void SparkleAt(Vector3 world, Color colour) => EmitSparkles(world, 1, colour);
+
         // ---------- Shaft items (ElevatorMatch.Items.cs) ----------
         internal Transform ShaftWorldRoot => exteriorCar != null ? exteriorCar.parent : null;
 
@@ -298,6 +433,11 @@ namespace CrazyElevator.Managers
                 case "OCTOPUS": return "INKY · INK RIVAL";
                 case "THIEF": return "PIP · PICKPOCKET";
                 case "COMET": return "COSMO · STAR STRIKE";
+                case "COFFEE": return "COFFEE · PATIENCE REFILL";
+                case "BUBBLER": return "BUBBLES · BUBBLE GUN";
+                case "CUPID": return "CUPID · +40 PER DROP";
+                case "ROBOT": return "ROBO · ITEM MAGNET";
+                case "POPSTAR": return "POPSTAR · FAN CLUB";
                 default: return null;
             }
         }
@@ -310,13 +450,15 @@ namespace CrazyElevator.Managers
             if (Event.current.type != EventType.Repaint || camera == null || exteriorCar == null || round == null) return 0f;
             powerChipKinds.Clear();
             Rider first = null, second = null, third = null;
+            bool vipAboard = false;
             foreach (Rider rider in round.Riders)
             {
+                if (round.Owns(rider) && rider.IsVip) vipAboard = true;
                 if (!round.Owns(rider) || PowerChipText(rider) == null || powerChipKinds.Contains(rider.Kind)) continue;
                 powerChipKinds.Add(rider.Kind);
                 if (first == null) first = rider; else if (second == null) second = rider; else if (third == null) third = rider;
             }
-            if (first == null) return 0f;
+            if (first == null && !vipAboard) return 0f;
             Vector3 projected = camera.WorldToScreenPoint(CarTopWorld() + Vector3.up * .8f);
             if (projected.z <= 0f) return 0f;
             Vector2 anchor = new Vector2(projected.x, Screen.height - projected.y);
@@ -328,8 +470,19 @@ namespace CrazyElevator.Managers
             };
             GameTypography.Apply(label, true);
             float chipHeight = 22f * scale, gap = 4f * scale, used = 0f;
+            if (vipAboard)
+            {
+                // Carrying the VIP: a big pulsing gold chip.
+                string vipText = "VIP ABOARD · +250 ON DROP";
+                float pulse = 1f + .08f * Mathf.Sin(Time.unscaledTime * 6f);
+                float vipWidth = (label.CalcSize(new GUIContent(vipText)).x + 26f * scale) * pulse;
+                Rect vipChip = new Rect(anchor.x - vipWidth * .5f, anchor.y - chipHeight * 1.3f * pulse, vipWidth, chipHeight * 1.3f * pulse);
+                MenuPresentation.Card(vipChip, new Color32(255, 205, 64, 255), true, 3f * scale);
+                MenuPresentation.Label(vipChip, new GUIContent(vipText), label, MenuPresentation.Ink);
+                used += vipChip.height + gap;
+            }
             Rider[] chips = { first, second, third };
-            for (int i = 0; i < chips.Length && chips[i] != null; i++)
+            for (int i = 0; i < chips.Length && chips[i] != null && first != null; i++)
             {
                 string text = PowerChipText(chips[i]);
                 float width = label.CalcSize(new GUIContent(text)).x + 18f * scale;
