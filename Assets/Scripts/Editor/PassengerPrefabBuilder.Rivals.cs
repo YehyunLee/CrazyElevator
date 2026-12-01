@@ -276,6 +276,20 @@ namespace CrazyElevator.EditorTools
         static void BuildMissingRivalPassengers()
         {
             if (Application.isBatchMode) return;
+            // Also retry when leaving Play mode: a compile that lands while
+            // entering Play mode skips the build below.
+            EditorApplication.playModeStateChanged -= RetryAfterPlayMode;
+            EditorApplication.playModeStateChanged += RetryAfterPlayMode;
+            ScheduleRivalBuild();
+        }
+
+        static void RetryAfterPlayMode(PlayModeStateChange change)
+        {
+            if (change == PlayModeStateChange.EnteredEditMode) ScheduleRivalBuild();
+        }
+
+        static void ScheduleRivalBuild()
+        {
             EditorApplication.delayCall += () =>
             {
                 if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;

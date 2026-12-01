@@ -570,9 +570,17 @@ namespace CrazyElevator.Managers
             return nearest >= floor ? 1 : -1;
         }
 
+        // Riders this car could have boarded at the landing it just left but did
+        // not (e.g. no cabin space). They cannot pull it back to that landing,
+        // which would loop dock/depart forever; a newly arrived rider still can.
+        readonly HashSet<CrazyElevator.Shared.Rider> leftBehindRiders = new HashSet<CrazyElevator.Shared.Rider>();
+
         void BeginBuildingTravel()
         {
             lastDepartureTime = Time.time;
+            leftBehindRiders.Clear();
+            foreach (CrazyElevator.Shared.Rider rider in round.Riders)
+                if (round.IsOffered(rider) && AtPickupLane(rider)) leftBehindRiders.Add(rider);
             passedFloors.Clear(); passedFloors.Add(round.Floor);
             int missed = round.LeaveFloor();
             if (missed > 0)

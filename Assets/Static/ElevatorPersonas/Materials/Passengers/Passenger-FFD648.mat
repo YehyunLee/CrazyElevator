@@ -36,8 +36,8 @@ Material:
     - _ToonSteps: 3
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 1, g: 0.8392157, b: 0.28235295, a: 1}
-    - _PatternColor: {r: 0.36188233, g: 0.33380392, b: 0.21741177, a: 1}
-    - _StripeColor: {r: 1, g: 0.8392157, b: 0.28235295, a: 1}
+    - _BaseColor: {r: 1, g: 0.8392157, b: 0.28235292, a: 1}
+    - _PatternColor: {r: 0.36188233, g: 0.33380392, b: 0.21741176, a: 1}
+    - _StripeColor: {r: 1, g: 0.8392157, b: 0.28235292, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

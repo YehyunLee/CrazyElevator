@@ -1415,6 +1415,8 @@ namespace CrazyElevator.Managers
         static readonly Color BabyTearColor = new Color32(75, 220, 255, 255);
         static readonly Color GrandmaComfortColor = new Color32(255, 211, 61, 255);
 
+        static readonly HashSet<string> missingArtWarned = new HashSet<string>();
+
         PassengerView FindPassengerArt(Rider rider)
         {
             // A catalog can override the scene's editable passenger prefabs.
@@ -1431,11 +1433,9 @@ namespace CrazyElevator.Managers
             string fallbackKind = rider.Kind == "HUNTER" ? "INTERVIEW"
                 : rider.Kind == "DIVER" ? "HANDYMAN"
                 : rider.Kind == "BOUNCER" ? "BOSS"
-                // Rival tricksters reuse their world's art until
+                // Newer passengers reuse their world's art until
                 // Tools > Crazy Elevator > Rebuild Rival Passengers has run.
-                : rider.Kind == "OCTOPUS" ? "HANDYMAN"
-                : rider.Kind == "THIEF" ? "GOBLIN"
-                : rider.Kind == "COMET" ? "ASTRONAUT" : rider.Kind;
+                : RivalArtFallback(rider.Kind);
             if (prefabs != null && fallbackKind != rider.Kind)
                 foreach (PassengerView art in prefabs)
                     if (art != null && art.ResolvedKind == fallbackKind) return art;
@@ -1455,7 +1455,19 @@ namespace CrazyElevator.Managers
         {
             PassengerView template = FindPassengerArt(rider);
             if (template == null)
-                throw new System.InvalidOperationException("Assign passenger art for " + rider.Kind + " in Elevator Scene.");
+            {
+                // Never let missing art stop the game loop (an exception here used
+                // to freeze every car): borrow any passenger and warn once.
+                PassengerView[] prefabs = PassengerPrefabs;
+                if (prefabs != null)
+                    foreach (PassengerView art in prefabs)
+                        if (art != null) { template = art; break; }
+                if (template == null)
+                    throw new System.InvalidOperationException("Assign passenger art for " + rider.Kind + " in Elevator Scene.");
+                if (missingArtWarned.Add(rider.Kind))
+                    Debug.LogWarning("No passenger art for " + rider.Kind + "; using " + template.ResolvedKind
+                        + ". Run Tools > Crazy Elevator > Rebuild Rival Passengers.");
+            }
             PassengerView view = Instantiate(template, parent, false);
             view.transform.localScale = Vector3.one * PassengerVisualScale;
             foreach (Transform part in view.GetComponentsInChildren<Transform>(true))

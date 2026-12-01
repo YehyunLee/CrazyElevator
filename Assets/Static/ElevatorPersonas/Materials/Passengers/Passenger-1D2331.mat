@@ -91,12 +91,12 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.11372549, g: 0.13725491, b: 0.19215687, a: 1}
+    - _BaseColor: {r: 0.11372546, g: 0.13725486, b: 0.19215682, a: 1}
     - _Color: {r: 0.11372546, g: 0.13725486, b: 0.19215682, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _PatternColor: {r: 0.11372549, g: 0.13725491, b: 0.19215687, a: 1}
+    - _PatternColor: {r: 0.11372548, g: 0.1372549, b: 0.19215685, a: 1}
     - _SpecColor: {r: 0.5, g: 0.5, b: 0.5, a: 0.12}
-    - _StripeColor: {r: 0.11372549, g: 0.13725491, b: 0.19215687, a: 1}
+    - _StripeColor: {r: 0.11372546, g: 0.13725486, b: 0.19215682, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &6833936863907097787

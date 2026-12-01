@@ -649,7 +649,7 @@ namespace CrazyElevator.Managers
                 bool pickup = !rider.Boarded && round.IsQueuedAtStop(rider)
                     && rider.Origin == floor && rider.OriginStop == stop && HasBoardingSpace(rider)
                     && AtPickupLane(rider);
-                if (sameDock && !pickup) continue;
+                if (sameDock && (!pickup || leftBehindRiders.Contains(rider))) continue;
                 if (dropOff || pickup)
                 {
                     RequestFloorStop();
