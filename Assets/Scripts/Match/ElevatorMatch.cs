@@ -601,6 +601,7 @@ namespace CrazyElevator.Match
             ShuffleDimensionRoulette();
             lastRouletteStep = -1;
             rouletteAudioSeconds = 0f;
+            SfxManager.Instance?.PlayWorldShuffle();
             dimensionRoulette.Remove(dimensionRevealIndex);
             dimensionRoulette.Add(dimensionRevealIndex);
             dimensionRevealTime = 0f;
@@ -624,7 +625,8 @@ namespace CrazyElevator.Match
                 {
                     lastRouletteStep = step;
                     if (dimensionRevealTime >= DimensionSpinTime) SfxManager.Instance?.PlayWorldSelected();
-                    else if (dimensionRoulette.Count > 1 && rouletteAudioSeconds <= 0f)
+                    else if (dimensionRoulette.Count > 1 && rouletteAudioSeconds <= 0f
+                        && SfxManager.Instance != null && !SfxManager.Instance.HasWorldShuffle)
                         SfxManager.Instance?.PlayWorldSelectionTick(dimensionRevealTime / DimensionSpinTime);
                 }
             }

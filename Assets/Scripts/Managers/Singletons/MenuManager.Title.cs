@@ -54,7 +54,7 @@ namespace CrazyElevator.Managers
                 closestDistance = offset.sqrMagnitude;
                 titleSelection = i;
             }
-            if (previousSelection != titleSelection) SfxManager.Instance?.PlayMenuMove();
+            if (titleSelection != previousSelection) SfxManager.Instance?.PlayMainMenu();
         }
 
         void DrawModeSelect()

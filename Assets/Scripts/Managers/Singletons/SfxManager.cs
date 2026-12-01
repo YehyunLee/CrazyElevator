@@ -23,6 +23,21 @@ namespace CrazyElevator.Managers
         [SerializeField] AudioClip fairy, goblin, mushroom, astronaut, alien;
         [Header("World effects")]
         [SerializeField] AudioClip underwaterBubbles, spaceMovement, vines, fairyShine, ufo;
+        [Header("UI sounds")]
+        [SerializeField] AudioClip worldShuffle;
+        [SerializeField] AudioClip mainMenu;
+        [SerializeField] AudioClip pointsAwarded;
+        [SerializeField] AudioClip characterSwitch;
+        [SerializeField] AudioClip characterConfirm;
+
+        public void PlayWorldShuffle() => PlaySfx(worldShuffle);
+        // The authored shuffle covers the roulette spin, so generated ticks stay quiet.
+        internal bool HasWorldShuffle => worldShuffle != null;
+        public void PlayMainMenu() => PlaySfx(mainMenu);
+        public void PlayPointsAwarded() => PlaySfx(pointsAwarded);
+        public void PlayCharacterSwitch() => PlaySfx(characterSwitch);
+        public void PlayCharacterConfirm() => PlaySfx(characterConfirm);
+
         readonly Queue<AudioSource> idle = new Queue<AudioSource>();
         readonly List<AudioSource> all = new List<AudioSource>();
         AudioClip worldLocked, trackTurn, warp;
