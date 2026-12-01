@@ -1657,6 +1657,10 @@ namespace CrazyElevator.Match
         // The shared pickup: a glowing ring at the rider's feet and a marker above
         // their head, both sized from the rider on screen so they suit any zoom.
         // A VIP gets a bigger gold badge, orbiting sparkles and the +250 bonus.
+        // The shared pickup: an oval glow at the rider's feet and a compact tag by
+        // their head, both sized from the rider on screen so they suit any zoom.
+        // The tag sits above the head, or beside it when the HUD leaves no room, so
+        // it never covers the passenger. A VIP gets the gold VIP badge and +250.
         void DrawPickupMarker(Camera camera, Rect view, SharedRider rider, Vector3 worldPosition,
             Vector2 fallback, float scale)
         {
@@ -1668,50 +1672,53 @@ namespace CrazyElevator.Match
             bool vip = rider.IsVip;
             Color accent = vip ? Gold : MenuPresentation.Brass;
             float clock = Time.unscaledTime;
-            // Marker size follows the rider, within readable limits.
-            float unit = Mathf.Clamp(body.height / 110f, .8f, 1.9f) * scale;
+            float unit = Mathf.Clamp(body.height / 130f, .75f, 1.35f) * scale;
 
-            // Ground ring under the feet.
+            // Oval glow on the floor under the feet: a steady ring plus an expanding ripple.
             float wave = Mathf.Repeat(clock * .9f, 1f);
-            Vector2 feet = new Vector2(body.center.x, body.yMax);
-            float ringWidth = Mathf.Max(body.width * 1.5f, 50f * unit);
-            DrawRivalPulse(feet, new Vector2(ringWidth * (1f + .45f * wave), ringWidth * .32f * (1f + .45f * wave)),
-                accent, .85f * (1f - wave), 3f * unit);
-            DrawRivalPulse(feet, new Vector2(ringWidth, ringWidth * .32f), accent, .5f, 2f * unit);
+            Vector2 feet = new Vector2(body.center.x, body.yMax - 2f * unit);
+            float ringWidth = Mathf.Clamp(body.width * 1.25f, 44f * unit, 150f * unit);
+            DrawEllipseRing(feet, new Vector2(ringWidth, ringWidth * .3f), accent, .75f, 2.5f * unit);
+            DrawEllipseRing(feet, new Vector2(ringWidth, ringWidth * .3f) * (1f + .5f * wave),
+                accent, .7f * (1f - wave), 2f * unit);
 
-            // Above the head, bobbing; kept clear of the HUD.
-            float bob = Mathf.Sin(clock * 5f) * 5f * unit;
-            float minimumY = SharedShaftHudBottom + 34f * unit;
-            Vector2 head = new Vector2(body.center.x, Mathf.Max(body.yMin - 12f * unit + bob, minimumY));
-            // A small down arrow points at the rider.
-            Rect arrow = new Rect(head.x - 9f * unit, head.y - 4f * unit, 18f * unit, 10f * unit);
-            Fill(new Rect(arrow.x, arrow.y, arrow.width, arrow.height * .45f), accent);
-            Fill(new Rect(arrow.x + arrow.width * .25f, arrow.y + arrow.height * .45f, arrow.width * .5f, arrow.height * .3f), accent);
-            Fill(new Rect(arrow.x + arrow.width * .4f, arrow.y + arrow.height * .75f, arrow.width * .2f, arrow.height * .25f), accent);
+            // Tag content and size.
+            Vector2 tagSize = vip ? new Vector2(62f, 62f) * unit : new Vector2(70f, 22f) * unit;
+            float gap = 8f * unit;
+            float bob = Mathf.Sin(clock * 5f) * 4f * unit;
+            float hudBottom = SharedShaftHudBottom + 6f * scale;
+            Rect tag = new Rect(body.center.x - tagSize.x * .5f, body.yMin - gap - tagSize.y + bob, tagSize.x, tagSize.y);
+            bool above = tag.yMin >= hudBottom;
+            if (!above)
+            {
+                // No room above the head: sit beside it, on the side with more space.
+                bool right = body.xMax + gap + tagSize.x <= view.xMax - 8f
+                    && (body.center.x < view.center.x || body.xMin - gap - tagSize.x < view.xMin + 8f);
+                float x = right ? body.xMax + gap : body.xMin - gap - tagSize.x;
+                float y = Mathf.Max(hudBottom, body.yMin + body.height * .15f) + bob;
+                tag = new Rect(x, y, tagSize.x, tagSize.y);
+            }
+
             if (vip)
             {
-                float badge = 54f * unit;
-                Vector2 centre = new Vector2(head.x, head.y - 8f * unit - badge * .5f);
-                DrawRivalPulse(centre, Vector2.one * badge * (1.15f + .1f * Mathf.Sin(clock * 4f)), Gold, .45f, 3f * unit);
-                DrawVipIcon(centre, badge);
-                for (int i = 0; i < 3; i++)
-                {
-                    float angle = clock * 2.2f + i * Mathf.PI * 2f / 3f;
-                    Vector2 spark = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * .55f) * badge * .85f;
-                    Fill(new Rect(spark.x - 3f * unit, spark.y - 3f * unit, 6f * unit, 6f * unit), Gold);
-                }
-                Rect bonus = new Rect(centre.x - 34f * unit, centre.y + badge * .5f - 2f * unit, 68f * unit, 20f * unit);
+                Vector2 centre = tag.center;
+                DrawEllipseRing(centre, Vector2.one * tagSize.x * (1.12f + .06f * Mathf.Sin(clock * 4f)), Gold, .5f, 2.5f * unit);
+                DrawVipIcon(centre, tagSize.x);
+                Rect bonus = new Rect(centre.x - 26f * unit, tag.yMax - 4f * unit, 52f * unit, 18f * unit);
                 Fill(bonus, new Color(Ink.r, Ink.g, Ink.b, .92f));
-                var bonusStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(13f * unit)) };
+                var bonusStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * unit)) };
                 DrawHudLabel(bonus, "+250", bonusStyle, Gold);
                 return;
             }
-            Vector2 tagCentre = new Vector2(head.x, head.y - 8f * unit - 13f * unit);
-            Vector2 size = new Vector2(84f, 26f) * unit;
-            Rect tag = new Rect(tagCentre - size * .5f, size);
-            MenuPresentation.Paint(new Rect(tag.x, tag.y + 3f * unit, tag.width, tag.height), MenuPresentation.Ink);
+            MenuPresentation.Paint(new Rect(tag.x, tag.y + 2f * unit, tag.width, tag.height), MenuPresentation.Ink);
             MenuPresentation.Paint(tag, accent);
-            var tagStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(14f * unit)) };
+            // A small pointer toward the passenger: down when above, sideways when beside.
+            Vector2 tip = above ? new Vector2(tag.center.x, tag.yMax)
+                : new Vector2(tag.center.x < body.center.x ? tag.xMax : tag.xMin, tag.center.y);
+            float nub = 6f * unit;
+            Fill(above ? new Rect(tip.x - nub * .5f, tip.y, nub, nub * .7f)
+                : new Rect(tip.x - (tag.center.x < body.center.x ? 0f : nub * .7f), tip.y - nub * .5f, nub * .7f, nub), accent);
+            var tagStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * unit)) };
             DrawHudLabel(tag, "PICKUP", tagStyle, MenuPresentation.Ink);
         }
 
@@ -1938,6 +1945,23 @@ namespace CrazyElevator.Match
             GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp01((1f - progress) * 4f));
             DrawVipIcon(centre, (33f + 12f * pop) * scale);
             GUI.color = saved;
+        }
+
+        // A true ellipse outline: a circle drawn under a vertical squash.
+        static void DrawEllipseRing(Vector2 centre, Vector2 size, Color colour, float alpha, float thickness)
+        {
+            if (size.x <= 1f || size.y <= 1f) return;
+            colour.a = alpha;
+            Matrix4x4 previous = GUI.matrix;
+            float squash = size.y / size.x;
+            GUI.matrix = previous * Matrix4x4.TRS(centre, Quaternion.identity, new Vector3(1f, squash, 1f))
+                * Matrix4x4.Translate(-centre);
+            Rect circle = new Rect(centre.x - size.x * .5f, centre.y - size.x * .5f, size.x, size.x);
+            // Keep the stroke visually even after the squash.
+            float stroke = Mathf.Max(1f, thickness / Mathf.Max(.2f, squash));
+            GUI.DrawTexture(circle, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
+                colour, stroke, size.x * .5f);
+            GUI.matrix = previous;
         }
 
         static void DrawRivalPulse(Vector2 centre, Vector2 size, Color colour, float alpha, float thickness)

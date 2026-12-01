@@ -18,6 +18,8 @@ namespace CrazyElevator.EditorTools
         static readonly Color StarYellow = C(255, 214, 72);
 
         static readonly string[] RivalKinds = { "OCTOPUS", "THIEF", "COMET" };
+        // Bump when the accessories change so open editors rebuild the prefabs once.
+        const string RivalPrefabVersion = "RivalPassengers-v2";
 
         static string RivalPrefabPath(string kind) => ResourcePrefabFolder + "/Passenger-" + kind + ".prefab";
 
@@ -81,12 +83,19 @@ namespace CrazyElevator.EditorTools
                 // A star antenna with a comet tail, and a tiny jetpack.
                 Vector3 top = new Vector3(head.center.x, head.max.y, head.center.z);
                 Cylinder(root, "Star antenna", top + V(0, .17f, 0), V(.04f, .17f, .04f), Gray);
-                Vector3 star = top + V(0, .44f, 0);
-                Cube(root, "Star", star, V(.3f, .3f, .09f), StarYellow, V(0, 0, 0));
-                Cube(root, "Star point", star, V(.3f, .3f, .09f), StarYellow, V(0, 0, 45f));
-                Sphere(root, "Star face", star + V(0, 0, -.05f), V(.17f, .17f, .05f), C(255, 238, 150));
-                Capsule(root, "Comet tail", star + V(.24f, .14f, .05f), V(.1f, .2f, .06f), Orange, V(0, 0, -55f));
-                Capsule(root, "Comet tail glow", star + V(.4f, .26f, .07f), V(.07f, .14f, .05f), Coral, V(0, 0, -55f));
+                // A rounded five-point star: a chubby centre with five capsule rays,
+                // facing the camera, plus a short trail of sparkles.
+                Vector3 star = top + V(0, .42f, 0);
+                Sphere(root, "Star centre", star, V(.2f, .2f, .1f), StarYellow);
+                for (int ray = 0; ray < 5; ray++)
+                {
+                    float angle = 90f + ray * 72f;
+                    Vector3 direction = new Vector3(Mathf.Cos(angle * Mathf.Deg2Rad), Mathf.Sin(angle * Mathf.Deg2Rad), 0f);
+                    Capsule(root, "Star ray " + ray, star + direction * .11f, V(.085f, .1f, .07f), StarYellow, V(0, 0, angle - 90f));
+                }
+                for (int spark = 0; spark < 3; spark++)
+                    Sphere(root, "Star sparkle " + spark, star + V(.2f + spark * .1f, -.08f - spark * .07f, .02f),
+                        Vector3.one * (.07f - spark * .015f), C(255, 238, 150));
                 float back = head.max.z + .12f;
                 float pack = Mathf.Lerp(0f, head.min.y, .7f);
                 for (int side = -1; side <= 1; side += 2)
@@ -131,8 +140,10 @@ namespace CrazyElevator.EditorTools
                 if (view.destination != null) view.destination.transform.localPosition = V(0, labelHeight + .12f, 0);
                 if (view.speech != null) view.speech.transform.localPosition = V(0, labelHeight + .42f, 0);
                 string path = RivalPrefabPath(kind);
-                if (PrefabUtility.SaveAsPrefabAsset(root, path) == null)
+                GameObject saved = PrefabUtility.SaveAsPrefabAsset(root, path);
+                if (saved == null)
                     throw new InvalidOperationException("Could not save passenger prefab: " + path);
+                AssetDatabase.SetLabels(saved, new[] { RivalPrefabVersion });
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
         }
@@ -198,7 +209,11 @@ namespace CrazyElevator.EditorTools
                 if (EditorApplication.isPlayingOrWillChangePlaymode || EditorApplication.isCompiling) return;
                 bool missing = false;
                 foreach (string kind in RivalKinds)
-                    missing |= !File.Exists(RivalPrefabPath(kind));
+                {
+                    string path = RivalPrefabPath(kind);
+                    GameObject saved = File.Exists(path) ? AssetDatabase.LoadAssetAtPath<GameObject>(path) : null;
+                    missing |= saved == null || Array.IndexOf(AssetDatabase.GetLabels(saved), RivalPrefabVersion) < 0;
+                }
                 if (!missing) return;
                 try { RebuildRivalPassengers(); }
                 catch (Exception error) { Debug.LogError("Could not build rival passengers: " + error); }
