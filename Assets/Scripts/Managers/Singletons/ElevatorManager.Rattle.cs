@@ -23,6 +23,9 @@ namespace CrazyElevator.Managers
         readonly HashSet<Rider> furiousRiders = new HashSet<Rider>();
         readonly List<Rider> rattleScratch = new List<Rider>();
         bool emergencyStopPending;
+        // Anger holds for a few seconds after a bump before it starts to cool.
+        const float RattleHoldSeconds = 4f;
+        float lastRattleTime = -100f;
         static bool rattleTipShown;
         float rattleShake;
         Texture2D rattleFaceTexture;
@@ -56,7 +59,10 @@ namespace CrazyElevator.Managers
             {
                 if (!round.Owns(rider) || exiting.ContainsKey(rider) || furiousRiders.Contains(rider)) continue;
                 riderRattle.TryGetValue(rider, out float level);
-                level = Mathf.Floor(level) + 1f;
+                // Each bump climbs one whole level above the current (cooling) anger:
+                // 1 = annoyed, 2 = angry, 3 = rage quit. Rounding down here used to
+                // reset every bump to level 1 because anger cools a little each frame.
+                level = level < .35f ? 1f : Mathf.Min(FuriousRattle, Mathf.Ceil(level - .01f) + 1f);
                 riderRattle[rider] = level;
                 rattled++;
                 if (level >= FuriousRattle)
@@ -75,6 +81,7 @@ namespace CrazyElevator.Managers
             }
             if (rattled == 0) return;
             rattleShake = 1f;
+            lastRattleTime = Time.time;
             // Steam puffs out of the car and the riders grumble, louder each level.
             int mood = furious ? 3 : angry ? 2 : 1;
             EmitPuffBurst(CarTopWorld() + Vector3.up * .4f, 5 + mood * 4,
@@ -118,7 +125,8 @@ namespace CrazyElevator.Managers
                         continue;
                     }
                     if (furiousRiders.Contains(rider)) continue;
-                    float level = riderRattle[rider] - dt / RattleCoolSeconds;
+                    float level = Time.time - lastRattleTime < RattleHoldSeconds
+                        ? riderRattle[rider] : riderRattle[rider] - dt / RattleCoolSeconds;
                     if (level <= 0f) riderRattle.Remove(rider);
                     else riderRattle[rider] = level;
                 }
