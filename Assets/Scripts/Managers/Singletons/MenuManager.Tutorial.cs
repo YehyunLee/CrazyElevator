@@ -980,7 +980,7 @@ namespace CrazyElevator.Managers
                 case LateralTravelStep:
                     if (TutorialLateralStopsReached(index) && actor.TutorialReadyToRejoin)
                         return actor.TutorialRejoinVerticalDirection > 0 ? "Hold to go up" : "Hold to go down";
-                    return "Hold to steer";
+                    return "Hold: slides to a floor, then sideways";
                 case 8: return tutorialCollisionHitConfirmed ? "You knocked the rival back" : "Hold both to bump";
                 default: return string.Empty;
             }

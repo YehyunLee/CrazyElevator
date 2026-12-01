@@ -554,11 +554,11 @@ namespace CrazyElevator.Managers
                 case "HANDYMAN": return "Clears rust";
                 case "HUNTER": return "Stuns monsters";
                 case "DIVER": return "Blocks tornadoes";
-                case "FAIRY": return "Reveals a route past vines";
-                case "GOBLIN": return "Cuts through vines";
-                case "MUSHROOM": return "Blocks vines";
+                case "FAIRY": return "Time freeze: no lost patience";
+                case "GOBLIN": return "Rail dash: fast sideways";
+                case "MUSHROOM": return "Calm spores: bumps don't anger riders";
                 case "ASTRONAUT": return "Tether: no gravity pull or knockback";
-                case "ALIEN": return "Uses the UFO beam as a shortcut";
+                case "ALIEN": return "Beam pickup from either lane";
                 case "BOSS": return "Bonus points on delivery";
                 case "INTERVIEW": return "Short patience";
                 case "COURIER": return "Two spaces. Express boost";

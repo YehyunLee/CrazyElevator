@@ -406,7 +406,9 @@ namespace CrazyElevator.Shared
 
         public bool CryingBabyAboard => HasOnboardFeature(PassengerFeature.CryingBaby);
         public bool BabyCalmedByGrandma => CryingBabyAboard && HasOnboardFeature(PassengerFeature.CalmsBaby);
-        public float CabinPatienceMultiplier => !CryingBabyAboard ? 1f
+        // A Fairy aboard freezes everyone's patience (her "time sparkle").
+        public bool PatienceFrozen => HasOnboardFeature(PassengerFeature.ForestScout);
+        public float CabinPatienceMultiplier => PatienceFrozen ? 0f : !CryingBabyAboard ? 1f
             : BabyCalmedByGrandma ? CalmPatienceMultiplier : CryingPatienceMultiplier;
 
         public bool HasCapacityFor(Rider p)

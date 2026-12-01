@@ -51,7 +51,8 @@ namespace CrazyElevator.Managers
             if (exteriorCar != null && dimension != carTopperDimension) RebuildCarTopper(dimension);
             if (WorldOwner == this && exteriorCar != null && exteriorCar.parent != null)
             {
-                int key = dimension < 0 ? -1 : dimension * 100 + round.MinFloor * 3 + round.MaxFloor;
+                int roundNumber = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
+                int key = dimension < 0 ? -1 : roundNumber * 10000 + dimension * 100 + round.MinFloor * 3 + round.MaxFloor;
                 if (key != shaftDressingKey) RebuildShaftDressing(dimension);
             }
             AnimateWorldDressing(dt);
@@ -178,7 +179,8 @@ namespace CrazyElevator.Managers
         // ---------- Shaft and rail dressing ----------
         void RebuildShaftDressing(int dimension)
         {
-            shaftDressingKey = dimension < 0 ? -1 : dimension * 100 + round.MinFloor * 3 + round.MaxFloor;
+            int dressingRound = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
+            shaftDressingKey = dimension < 0 ? -1 : dressingRound * 10000 + dimension * 100 + round.MinFloor * 3 + round.MaxFloor;
             dressingSwayers.Clear();
             if (shaftDressing != null) Destroy(shaftDressing.gameObject);
             shaftDressing = null;
@@ -295,13 +297,41 @@ namespace CrazyElevator.Managers
             }
             float bottom = round.MinFloor * ShaftFloorHeight, top = round.MaxFloor * ShaftFloorHeight;
             float spacing = dimension == 1 ? 1.4f : dimension == 3 ? 1.1f : 2.6f;
+            float railZ = 0f;
             foreach (Transform rail in rails)
             {
                 Vector3 local = world.InverseTransformPoint(rail.position);
+                railZ = local.z;
                 int index = 0;
                 for (float y = bottom + .6f; y <= top + .2f; y += spacing, index++)
+                    DecorateRailPoint(dimension, new Vector3(local.x, y, local.z - .25f), index);
+            }
+            DressSideTracks(world, dimension, spacing, railZ);
+        }
+
+        // Side tracks get the same decoration as the centre shafts, following
+        // their curve, so every track in a world shares one look.
+        void DressSideTracks(Transform world, int dimension, float spacing, float railZ)
+        {
+            int roundNumber = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
+            for (int i = 0; i < SideTracks.Length; i++)
+            {
+                if (!SideTrackEnabledInRound(i, roundNumber)) continue;
+                SideTrack track = SideTracks[i];
+                float bottomFloor = Mathf.Max(track.Bottom, round.MinFloor);
+                float topFloor = Mathf.Min(track.Top, round.MaxFloor);
+                if (topFloor <= bottomFloor) continue;
+                int index = 0;
+                for (float y = bottomFloor * ShaftFloorHeight + .6f; y <= topFloor * ShaftFloorHeight + .2f; y += spacing, index++)
                 {
-                    Vector3 at = new Vector3(local.x, y, local.z - .25f);
+                    float x = SideTrackXAt(i, track, y / ShaftFloorHeight);
+                    DecorateRailPoint(dimension, new Vector3(x, y, railZ - .25f), index);
+                }
+            }
+        }
+
+        void DecorateRailPoint(int dimension, Vector3 at, int index)
+        {
                     switch (dimension)
                     {
                         case 0:
@@ -323,8 +353,6 @@ namespace CrazyElevator.Managers
                             Deco("Neon dot", PrimitiveType.Sphere, at, Vector3.one * .26f, index % 2 == 0 ? SpaceViolet : new Color32(120, 220, 255, 255), shaftDressing);
                             break;
                     }
-                }
-            }
         }
 
         // ---------- Ambient particles ----------

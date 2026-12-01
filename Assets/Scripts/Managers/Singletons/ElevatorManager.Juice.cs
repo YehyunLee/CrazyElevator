@@ -470,6 +470,8 @@ namespace CrazyElevator.Managers
         // ---------- Event hooks (called from boarding / delivery code) ----------
         void JuiceBoarding(Rider rider)
         {
+            // Picking someone up calms the Boss a little (see ElevatorManager.Performance.cs).
+            NudgeJobSecurity(.2f);
             AddCarSquashImpulse(new Vector2(1.1f, -1.3f));
             EmitSparkles(CarTopWorld(), 7, new Color32(255, 232, 140, 255));
             if (!IsNpc) SfxManager.Instance?.PlayPop(.42f);

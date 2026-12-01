@@ -60,12 +60,10 @@ namespace CrazyElevator.Managers
             "FOREST ENTRY", "MOSS PATH", "MUSHROOM GROVE", "FAIRY GLEN", "ANCIENT ROOTS", "MOONLIT WOODS",
             "SPACEPORT", "ORBITAL DECK", "LUNAR BAY", "STAR STATION", "NEBULA LAB", "ASTEROID BELT"
         };
-        // Intro: the logo drops and the CRAZY stamp smashes onto closed elevator
-        // doors (0-3 s); then the doors ding and slide open onto the game.
+        // Intro: the logo drops and the CRAZY stamp smashes on (0-3 s), then the
+        // backdrop fades quickly into the game.
         const float IntroRevealStart = 3.05f;
-        const float IntroRevealDuration = 1.15f;
-        const float IntroDingAt = IntroRevealStart;
-        bool introDingPlayed;
+        const float IntroRevealDuration = .45f;
         const float SessionFadeInSeconds = .7f;
         ElevatorRound round;
         Phase phase;
@@ -143,8 +141,6 @@ namespace CrazyElevator.Managers
                 if (introTime > .3f && introTime < IntroRevealStart && !IsNpc
                     && (SeatControls.ConfirmPressed || SeatControls.StartPressed))
                     introTime = IntroRevealStart;
-                if (introTime < .05f) introDingPlayed = false;
-                if (!introDingPlayed && introTime >= IntroDingAt) { introDingPlayed = true; Play(ding, .8f); }
                 if (!stampPlayed && introTime >= 1.12f) { stampPlayed = true; Play(stamp); }
                 float opening = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
                 SetDoors(EaseOut(opening));
@@ -567,6 +563,13 @@ namespace CrazyElevator.Managers
         }
         float lastDepartureTime = -10f;
 
+        float NearestFloorGap(float floor) => Mathf.Abs(Mathf.Round(floor) - floor);
+        int NearestFloorDirection(float floor)
+        {
+            int nearest = Mathf.Clamp(Mathf.RoundToInt(floor), MinTravelFloor, MaxTravelFloor);
+            return nearest >= floor ? 1 : -1;
+        }
+
         void BeginBuildingTravel()
         {
             lastDepartureTime = Time.time;
@@ -693,6 +696,10 @@ namespace CrazyElevator.Managers
             else if (!IsNpc && pendingRailDirection != 0 && Mathf.Abs(oldVelocity) > .05f)
                 // A/D held on a track: glide on to the next floor rail instead of braking short of it.
                 travelVelocity = EaseTowardCruise(oldVelocity, oldVelocity > 0f ? 1 : -1, dt);
+            else if (!IsNpc && pendingRailDirection != 0 && NearestFloorGap(before) > .02f)
+                // A/D pressed while stopped between floors: slide to the nearest
+                // floor, where the rail turn catches. Sideways moves never stall.
+                travelVelocity = EaseTowardCruise(oldVelocity, NearestFloorDirection(before), dt);
             else travelVelocity = EaseTowardStop(oldVelocity, dt);
             float candidate = Mathf.Clamp(before + (oldVelocity + travelVelocity) * .5f * dt, MinTravelFloor, MaxTravelFloor);
             // Hold at the practice passenger's floor, then use the normal automatic stop flow.
@@ -751,6 +758,7 @@ namespace CrazyElevator.Managers
             hazardCooldown = carSpin = abilityFeedbackTime = 0f;
             ResetRivalry();
             ResetRattle();
+            ResetPerformance();
             ResetWorldEvent();
             if (WorldOwner == this)
                 foreach (var hazard in hazards) hazard.Stunned = 0f;
@@ -921,7 +929,7 @@ namespace CrazyElevator.Managers
 
         // Holding a direction at a landing means "go": leave as soon as boarding is done.
         float BoardingDurationAtCurrentFloor()
-            => !IsNpc && !MenuManager.TutorialActive && Mathf.Abs(SeatControls.Move.y) >= .5f
+            => !IsNpc && !MenuManager.TutorialActive && SeatControls.Move.magnitude >= .5f
                 ? Mathf.Min(AutomaticBoardingSeconds, heldDepartureSeconds) : AutomaticBoardingSeconds;
 
         // Apply missed-stop penalties, then begin travel.
@@ -2357,6 +2365,7 @@ namespace CrazyElevator.Managers
         {
             JuiceDelivery(result, points, deliveryCombo);
             ApplyRivalryDelivery(rider, result, points);
+            ApplyPerformanceDelivery(result, points);
             if (result == OffboardResult.WrongFloor)
             {
                 Play(NextAuthoredClip(kickOutSfx01, kickOutSfx02, ref kickOutSfxIndex, kickWhoosh), .9f);

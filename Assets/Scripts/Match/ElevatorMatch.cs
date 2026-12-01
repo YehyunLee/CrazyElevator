@@ -213,6 +213,7 @@ namespace CrazyElevator.Match
         // Hit-stop: a few frames of near-freeze sell the weight of a collision.
         const float HitStopTimeScale = .06f;
         float hitStopUntil;
+        bool performanceReviewDone;
         bool hitStopActive;
 
         void BeginHitStop(float seconds)
@@ -409,6 +410,7 @@ namespace CrazyElevator.Match
             vipClaimTime = 0f;
             vipRevealStarted = false;
             hazardEventStarted = false;
+            performanceReviewDone = false;
             eventMessageTime = 0f;
             eventMessage = null;
             candyTrails.Clear();
@@ -478,6 +480,25 @@ namespace CrazyElevator.Match
                     vipRevealStarted = true;
                     GameManager.Instance?.RequestVipIntro(player, matchVip);
                 }
+            }
+            // Performance Review at 1:00 left: the trailing operator gets a Second Chance.
+            if (!performanceReviewDone && HasCompetitiveOpponent && player.SecondsLeft <= 60f
+                && player.SecondsLeft > 1f && !player.ShiftFinished && !Rival.ShiftFinished)
+            {
+                performanceReviewDone = true;
+                int lead = player.Points - Rival.Points;
+                if (lead == 0) eventMessage = "PERFORMANCE REVIEW: NECK AND NECK!";
+                else
+                {
+                    Game leader = lead > 0 ? player : Rival;
+                    Game trailer = lead > 0 ? Rival : player;
+                    leader.PraiseEmployeeOfTheMonth();
+                    trailer.GrantSecondChance();
+                    eventMessage = "PERFORMANCE REVIEW: " + (trailer.IsNpc ? "CPU" : "P" + (trailer.Seat + 1))
+                        + " GETS A SECOND CHANCE!";
+                }
+                eventMessageTime = 3.5f;
+                SfxManager.Instance?.PlayWorldSelected();
             }
             bool hazardRound = session != null && session.RoundNumber >= 3;
             if (hazardRound && !hazardEventStarted && player.SecondsLeft <= 40f)
@@ -800,6 +821,13 @@ namespace CrazyElevator.Match
         }
 
         public int TrackNumber(Game actor) => targetTrack[SeatOf(actor)] + 1;
+
+        // True while this car is still sliding between the two centre lanes.
+        internal bool LaneSwitching(Game actor)
+        {
+            int seat = SeatOf(actor);
+            return !Mathf.Approximately(trackPosition[seat], targetTrack[seat]);
+        }
 
         public int JunctionCount => JunctionFloorPositions.Length;
         public int JunctionSignature => expressTrack[0] | expressTrack[1] << 1 | expressTrack[2] << 2;
@@ -1542,7 +1570,10 @@ namespace CrazyElevator.Match
             ? SharedHudRect(ScoreboardWidth, 7f, 48f) : SharedHudRect(ScoreboardWidth, 8f, 70f);
         Rect SharedRoundStatusRect => SharedShaftView
             ? SharedHudRect(ScoreboardWidth, 59f, 22f) : SharedHudRect(ScoreboardWidth, 84f, 26f);
-        internal float SharedShaftHudBottom => SharedRoundStatusRect.yMax;
+        // Includes the Boss mood chips under the status bar.
+        internal float SharedShaftHudBottom => SharedRoundStatusRect.yMax
+            + (Running && !MenuManager.TutorialActive ? BossChipHeight + 6f * MatchHudScale : 0f);
+        float BossChipHeight => 22f * MatchHudScale;
 
         Rect SeatInfoRect(int seat)
         {
@@ -1651,8 +1682,10 @@ namespace CrazyElevator.Match
             bool firstOnLeft = first.x <= second.x;
             DrawMapCar(camera, view, player, 0, firstOnLeft ? -1f : 1f);
             DrawMapCar(camera, view, Rival, 1, firstOnLeft ? 1f : -1f);
-            player.DrawRattleBadge(camera, view, scale);
-            Rival.DrawRattleBadge(camera, view, scale);
+            player.DrawRattleBadge(camera, view, scale, player.DrawPowerChips(camera, view, scale));
+            Rival.DrawRattleBadge(camera, view, scale, Rival.DrawPowerChips(camera, view, scale));
+            DrawTurnPreview(camera, view, player, 0, scale);
+            DrawTurnPreview(camera, view, Rival, 1, scale);
         }
 
         // The shared pickup: a glowing ring at the rider's feet and a marker above
@@ -1710,6 +1743,21 @@ namespace CrazyElevator.Match
                 : new Rect(tip.x - (tag.center.x < body.center.x ? 0f : nub * .7f), tip.y - nub * .5f, nub * .7f, nub), accent);
             var tagStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * unit)) };
             DrawHudLabel(tag, "PICKUP", tagStyle, MenuPresentation.Ink);
+        }
+
+        // A pulsing arrow on the floor rail where a queued sideways turn will
+        // happen, so players see that sideways moves start at a floor.
+        void DrawTurnPreview(Camera camera, Rect view, Game actor, int seat, float scale)
+        {
+            if (Event.current.type != EventType.Repaint || !actor.TryGetTurnPreview(out Vector3 world, out int direction)
+                || !TryProjectMapPoint(camera, view, world, out Vector2 point)) return;
+            float nudge = Mathf.Sin(Time.unscaledTime * 8f) * 5f * scale * direction;
+            Vector2 size = new Vector2(46f, 30f) * scale;
+            Rect chip = new Rect(point + new Vector2(nudge, 0f) - size * .5f, size);
+            MenuPresentation.Card(chip, SeatAccent(seat), false, 3f * scale);
+            var arrow = new GUIStyle(centred) { fontSize = Mathf.Max(1, Mathf.RoundToInt(22f * scale)) };
+            arrow.normal.textColor = MenuPresentation.DisplayColor(Ink);
+            GUI.Label(chip, direction > 0 ? "→" : "←", arrow);
         }
 
         void DrawMapCar(Camera camera, Rect view, Game actor, int seat, float side)
@@ -1975,6 +2023,8 @@ namespace CrazyElevator.Match
             Rect rightScore = SharedScoreTile(board, 1);
             DrawSharedScore(leftScore, player, 0);
             DrawSharedScore(rightScore, Rival, 1);
+            DrawBossMood(leftScore, player);
+            DrawBossMood(rightScore, Rival);
             float gap = 6f * scale;
             Rect timer = Rect.MinMaxRect(leftScore.xMax + gap, board.y, rightScore.xMin - gap, board.yMax);
             Color clockFace = seconds <= GameManager.FinalCountdownSeconds ? MenuPresentation.Coral : MenuPresentation.Paper;
@@ -2007,6 +2057,20 @@ namespace CrazyElevator.Match
                     winsWidth - 28f * scale, 9f * scale),
                     seat == 0 ? session.PlayerOneWins : session.PlayerTwoWins, accent, menuColours: true);
             }
+        }
+
+        // The Boss's mood for this operator, under the status bar.
+        void DrawBossMood(Rect tile, Game actor)
+        {
+            if (Event.current.type != EventType.Repaint || Finished) return;
+            float scale = MatchHudScale;
+            float furious = actor.JobSecurity <= 0f ? .5f + .5f * Mathf.Sin(Time.unscaledTime * 10f) : 0f;
+            Rect chip = new Rect(tile.x + tile.width * .12f, SharedRoundStatusRect.yMax + 4f * scale,
+                tile.width * .76f, BossChipHeight);
+            chip.x += Mathf.Sin(Time.unscaledTime * 40f) * 2f * scale * furious;
+            MenuPresentation.Card(chip, actor.BossMoodColour, furious > .5f, 2f * scale);
+            var style = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * scale)) };
+            DrawHudLabel(chip, actor.BossMoodText, style, MenuPresentation.Ink);
         }
 
         void DrawSharedScore(Rect plate, Game actor, int seat)
@@ -2152,8 +2216,10 @@ namespace CrazyElevator.Match
                 DrawResultLabel(new Rect(220, 139, 1000, 55), "AND THE WINNER IS…", resultTitle,
                     suspense, MenuPresentation.Brass);
 
+                // The promotion story: the match winner is promoted, the loser fired.
+                string winnerName = winner == 1 && Rival.IsNpc ? "THE CPU" : "PLAYER " + (winner + 1);
                 string headline = winner < 0 ? matchFinished ? "MATCH TIED" : "IT’S A DRAW"
-                    : "PLAYER " + (winner + 1) + (matchFinished ? " WINS THE MATCH" : " WINS");
+                    : winnerName + (matchFinished ? " IS PROMOTED!" : " WINS THE ROUND");
                 DrawResultLabel(new Rect(150, 156, 1140, 91), headline, resultWinner,
                     winnerIn, winnerColour);
                 if (scoresIn > 0f)
@@ -2282,10 +2348,10 @@ namespace CrazyElevator.Match
             TickResultCount(count, winner);
             DrawRevealScoreCard(new Rect(220, 272, 488, 300), "PLAYER 1", player, player.Points,
                 session != null ? session.PlayerOneWins : 0, MenuPresentation.Coral, winner == 0, winner >= 0 && winner != 0,
-                reveal, count, time);
-            DrawRevealScoreCard(new Rect(732, 272, 488, 300), "PLAYER 2", Rival, Rival.Points,
+                reveal, count, time, matchFinished);
+            DrawRevealScoreCard(new Rect(732, 272, 488, 300), Rival.IsNpc ? "CPU" : "PLAYER 2", Rival, Rival.Points,
                 session != null ? session.PlayerTwoWins : 0, MenuPresentation.Teal, winner == 1, winner >= 0 && winner != 1,
-                reveal, count, time);
+                reveal, count, time, matchFinished);
 
             if (time < ResultRevealInputAt) return;
             float actionsIn = Reveal01((time - ResultRevealInputAt) / .35f);
@@ -2444,7 +2510,7 @@ namespace CrazyElevator.Match
             : dimension == 4 ? new Color32(174, 143, 242, 255) : new Color32(130, 165, 214, 255);
 
         void DrawRevealScoreCard(Rect area, string name, Game actor, int points, int wins, Color accent,
-            bool winner, bool loser, float reveal, float count, float time)
+            bool winner, bool loser, float reveal, float count, float time, bool matchFinished = false)
         {
             if (reveal <= 0f) return;
             area.y += Mathf.Lerp(26f, 0f, reveal);
@@ -2469,8 +2535,8 @@ namespace CrazyElevator.Match
                 Rect badge = new Rect(area.xMax - 132, area.y + 20, 106, 30);
                 StageFill(badge, accent, reveal);
                 DrawCrown(new Vector2(badge.x + 18, badge.center.y), MenuPresentation.Paper, reveal);
-                DrawResultLabel(new Rect(badge.x + 22, badge.y, badge.width - 22, badge.height), "WINNER",
-                    resultWinBadge, reveal, MenuPresentation.Paper);
+                DrawResultLabel(new Rect(badge.x + 22, badge.y, badge.width - 22, badge.height),
+                    matchFinished ? "PROMOTED" : "WINNER", resultWinBadge, reveal, MenuPresentation.Paper);
             }
 
             // Score counts up, then punches once as it lands.
@@ -2525,6 +2591,20 @@ namespace CrazyElevator.Match
             // The other card steps back a little so the winner reads first.
             if (loser) StageFill(new Rect(area.x - 2, area.y - 2, area.width + 4, area.height + 4),
                 new Color(.06f, .04f, .08f, .32f), reveal);
+            // Losing the match: a FIRED! stamp slams onto the card after the count.
+            if (loser && matchFinished && landed > 0f)
+            {
+                float slam = Mathf.Clamp01(landed * 1.4f);
+                Vector2 at = new Vector2(area.center.x + 40f, area.y + 110f);
+                Matrix4x4 beforeStamp = GUI.matrix;
+                GUI.matrix = beforeStamp * Matrix4x4.TRS(at, Quaternion.Euler(0f, 0f, -12f),
+                    Vector3.one * Mathf.Lerp(1.8f, 1f, slam)) * Matrix4x4.Translate(-at);
+                Rect stamp = new Rect(at.x - 120f, at.y - 40f, 240f, 80f);
+                StageFill(stamp, MenuPresentation.Coral, slam);
+                StageFill(new Rect(stamp.x + 7f, stamp.y + 7f, stamp.width - 14f, stamp.height - 14f), MenuPresentation.Paper, slam);
+                DrawResultLabel(stamp, "FIRED!", resultWinner, slam, MenuPresentation.Coral);
+                GUI.matrix = beforeStamp;
+            }
             GUI.matrix = beforeCard;
         }
 

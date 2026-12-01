@@ -722,9 +722,15 @@ namespace CrazyElevator.Managers
                 scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
                 offsetX = (Screen.width - 1440 * scale) / 2; offsetY = (Screen.height - 900 * scale) / 2;
                 GUI.matrix = Matrix4x4.identity;
-                // Closed elevator doors behind the logo; they slide apart to reveal the game.
-                float reveal = EaseOut(Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration));
-                DrawIntroDoors(reveal);
+                // The menu backdrop behind the logo, fading quickly into the game.
+                float reveal = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
+                if (reveal < 1f)
+                {
+                    Color introPrevious = GUI.color;
+                    GUI.color = new Color(1f, 1f, 1f, 1f - Mathf.SmoothStep(0f, 1f, reveal));
+                    MenuPresentation.Backdrop(new Rect(0f, 0f, Screen.width, Screen.height));
+                    GUI.color = introPrevious;
+                }
                 GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
                 IntroOverlay();
                 GUI.matrix = Matrix4x4.identity;
@@ -2067,50 +2073,6 @@ namespace CrazyElevator.Managers
                 GUI.matrix = oldMatrix;
                 GUI.color = Color.white;
             }
-        }
-
-        // The intro backdrop: a pair of closed lift doors in a brass frame. During
-        // the reveal they slide apart (like the old curtains) onto the live game.
-        void DrawIntroDoors(float reveal)
-        {
-            float w = Screen.width, h = Screen.height;
-            float half = w * .5f * (1f - reveal);
-            if (half <= .5f) return;
-            Color frame = new Color32(52, 40, 62, 255);
-            Color door = new Color32(196, 184, 206, 255);
-            Color panel = new Color32(214, 204, 222, 255);
-            Color brass = new Color32(218, 170, 69, 255);
-            Color seam = new Color32(40, 30, 50, 255);
-            float lintel = h * .085f * (1f - reveal);
-            for (int side = 0; side < 2; side++)
-            {
-                Rect leaf = side == 0 ? new Rect(0f, lintel, half, h - lintel) : new Rect(w - half, lintel, half, h - lintel);
-                Panel(leaf, door);
-                // A raised inner panel with a soft highlight and brushed lines.
-                float inset = Mathf.Min(leaf.width, w * .5f) * .1f;
-                Rect inner = new Rect(side == 0 ? leaf.xMax - w * .5f + inset : leaf.x + inset,
-                    leaf.y + h * .07f, w * .5f - inset * 2f, leaf.height - h * .14f);
-                Panel(inner, panel);
-                Panel(new Rect(inner.x, inner.y, inner.width, 4f), new Color(1f, 1f, 1f, .35f));
-                for (int line = 1; line < 6; line++)
-                    Panel(new Rect(inner.x + inner.width * line / 6f, inner.y + 10f, 2f, inner.height - 20f),
-                        new Color(1f, 1f, 1f, .12f));
-                // Brass edge strip and handle where the leaves meet.
-                float edgeX = side == 0 ? leaf.xMax - 10f : leaf.x;
-                Panel(new Rect(edgeX, leaf.y, 10f, leaf.height), brass);
-                Panel(new Rect(side == 0 ? edgeX - 26f : edgeX + 16f, h * .47f, 10f, h * .12f), brass);
-            }
-            Panel(new Rect(half - 2f, lintel, 4f, h - lintel), seam);
-            Panel(new Rect(w - half - 2f, lintel, 4f, h - lintel), seam);
-            if (lintel <= 1f) return;
-            // The frame above the doors, with a floor dial that lights on the ding.
-            Panel(new Rect(0f, 0f, w, lintel), frame);
-            Panel(new Rect(0f, lintel - 5f, w, 5f), brass);
-            float lamp = introTime >= IntroDingAt ? 1f : .35f;
-            float dial = lintel * .62f;
-            Rect dialRect = new Rect(w * .5f - dial, lintel * .19f, dial * 2f, dial);
-            GUI.DrawTexture(dialRect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
-                MenuPresentation.DisplayColor(new Color(brass.r, brass.g, brass.b, .5f + .5f * lamp)), 0f, dial * .5f);
         }
 
         // Draw the intro stamp at the given position.

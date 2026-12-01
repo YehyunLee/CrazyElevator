@@ -8,14 +8,17 @@ namespace CrazyElevator.Managers
     // The tutorial's story, told as short animated storybook scenes drawn with
     // IMGUI shapes (no extra art needed). The prologue plays before the practice
     // shift; the epilogue replaces the old closing text lines.
-    //   Prologue: the Crazy Tower -> passengers can't wait -> race your rival
-    //   Epilogue: deliver for points -> outscore your rival
+    //   Prologue: Multiverse Transit tower -> the Boss offers one promotion ->
+    //             passengers can't wait -> beat your colleague to every rider
+    //   Epilogue: deliver and keep the Boss happy -> best of 3 is promoted, the other is fired
     // Any player's confirm (or Space / Enter / click) skips to the next scene.
     public sealed partial class MenuManager
     {
-        enum StoryScene { Tower, Waiting, Rivals, Deliver, Win }
+        enum StoryScene { Tower, Promotion, Waiting, Rivals, Deliver, Win }
 
-        static readonly StoryScene[] PrologueScenes = { StoryScene.Tower, StoryScene.Waiting, StoryScene.Rivals };
+        // The promotion story: two operators at Multiverse Transit, one promotion.
+        static readonly StoryScene[] PrologueScenes =
+            { StoryScene.Tower, StoryScene.Promotion, StoryScene.Waiting, StoryScene.Rivals };
         static readonly StoryScene[] EpilogueScenes = { StoryScene.Deliver, StoryScene.Win };
         const float StorySceneSeconds = 3.9f;
         const float StoryFadeSeconds = .28f;
@@ -93,6 +96,10 @@ namespace CrazyElevator.Managers
                     for (int i = 0; i < 5; i++)
                         if (Crossed(before, after, .7f + i * .22f)) sfx.PlayComboCoin(i + 1, .32f);
                     break;
+                case StoryScene.Promotion:
+                    if (Crossed(before, after, .55f)) sfx.PlayWorldSelected();
+                    if (Crossed(before, after, 2.1f)) sfx.PlayBoing(.45f);
+                    break;
                 case StoryScene.Waiting:
                     if (Crossed(before, after, 2.25f)) sfx.PlayBoing(.5f);
                     if (Crossed(before, after, 2.5f)) sfx.PlayWorldSelected();
@@ -112,6 +119,7 @@ namespace CrazyElevator.Managers
                 case StoryScene.Win:
                     if (Crossed(before, after, 2.15f)) sfx.PlayWorldSelected();
                     if (Crossed(before, after, 2.3f)) sfx.PlayComboCoin(6, .6f);
+                    if (Crossed(before, after, 2.7f)) sfx.PlayBoing(.5f);
                     break;
             }
         }
@@ -141,6 +149,7 @@ namespace CrazyElevator.Managers
                 switch (scene)
                 {
                     case StoryScene.Tower: DrawStoryTower(frame, t); break;
+                    case StoryScene.Promotion: DrawStoryPromotion(frame, t); break;
                     case StoryScene.Waiting: DrawStoryWaiting(frame, t); break;
                     case StoryScene.Rivals: DrawStoryRivals(frame, t); break;
                     case StoryScene.Deliver: DrawStoryDeliver(frame, t); break;
@@ -182,11 +191,12 @@ namespace CrazyElevator.Managers
         {
             switch (scene)
             {
-                case StoryScene.Tower: return "ONE TOWER. FIVE CRAZY WORLDS.";
+                case StoryScene.Tower: return "MULTIVERSE TRANSIT: ONE TOWER, FIVE WORLDS.";
+                case StoryScene.Promotion: return "TWO OPERATORS. ONE PROMOTION.";
                 case StoryScene.Waiting: return "PASSENGERS HATE WAITING.";
-                case StoryScene.Rivals: return "AND YOUR RIVAL WANTS THEM TOO!";
-                case StoryScene.Deliver: return "DELIVER RIDERS FOR POINTS.";
-                default: return "OUTSCORE YOUR RIVAL TO WIN!";
+                case StoryScene.Rivals: return "BEAT YOUR COLLEAGUE TO EVERY RIDER!";
+                case StoryScene.Deliver: return "DELIVER RIDERS. KEEP THE BOSS HAPPY.";
+                default: return "BEST OF 3 GETS PROMOTED. THE OTHER IS FIRED!";
             }
         }
 
@@ -195,6 +205,7 @@ namespace CrazyElevator.Managers
             switch (scene)
             {
                 case StoryScene.Tower: return new Color32(42, 48, 86, 255);
+                case StoryScene.Promotion: return new Color32(226, 220, 236, 255);
                 case StoryScene.Waiting: return new Color32(232, 214, 186, 255);
                 case StoryScene.Rivals: return new Color32(60, 70, 108, 255);
                 case StoryScene.Deliver: return new Color32(214, 232, 220, 255);
@@ -290,7 +301,64 @@ namespace CrazyElevator.Managers
             }
         }
 
-        // Scene 2: a queue of impatient riders; a lift arrives and they hop in.
+        // Scene 2: the Boss raises a gold CHIEF badge; two operators hop with
+        // excitement, then glare at each other.
+        void DrawStoryPromotion(Rect frame, float t)
+        {
+            float floorY = frame.yMax - 70f;
+            StoryFill(new Rect(frame.x, floorY, frame.width, frame.yMax - floorY), new Color32(150, 132, 170, 255));
+            // Office window and a "MULTIVERSE TRANSIT" sign.
+            Rect window = new Rect(frame.x + 60f, frame.y + 40f, 220f, 150f);
+            StoryRound(window, StoryInk, 8f);
+            StoryRound(new Rect(window.x + 8f, window.y + 8f, window.width - 16f, window.height - 16f), new Color32(120, 170, 230, 255), 4f);
+            for (int i = 0; i < 4; i++)
+                StoryRound(new Rect(window.x + 20f + i * 48f, window.yMax - 40f - (i % 2) * 30f, 30f, 32f + (i % 2) * 30f),
+                    new Color32(80, 110, 170, 255), 3f);
+
+            // The Boss: a big bean with a tie, centre stage.
+            Vector2 bossFeet = new Vector2(frame.center.x, floorY);
+            DrawStoryBean(bossFeet, 190f, new Color32(150, 140, 130, 255), false, t);
+            StoryFill(new Rect(bossFeet.x - 8f, bossFeet.y - 100f, 16f, 52f), StoryCoral);
+            StoryFill(new Rect(bossFeet.x - 22f, bossFeet.y - 196f, 44f, 10f), StoryInk);
+            // The CHIEF badge rises above the Boss and sparkles.
+            float rise = EaseOutBack01(Mathf.Clamp01((t - .25f) / .6f));
+            Vector2 badge = new Vector2(bossFeet.x, Mathf.Lerp(bossFeet.y - 150f, frame.y + 70f, rise));
+            if (t > .25f)
+            {
+                StoryRound(new Rect(badge.x - 54f, badge.y - 54f, 108f, 108f), StoryInk, 54f);
+                StoryRound(new Rect(badge.x - 48f, badge.y - 48f, 96f, 96f), StoryGold, 48f);
+                var badgeText = new GUIStyle(cardTitle) { fontSize = 22, alignment = TextAnchor.MiddleCenter };
+                MenuPresentation.Label(new Rect(badge.x - 48f, badge.y - 20f, 96f, 40f), new GUIContent("CHIEF"), badgeText,
+                    StoryInk * GUI.color);
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = t * 2f + i * Mathf.PI / 3f;
+                    Vector2 spark = badge + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * 78f;
+                    float size = 8f + 5f * Mathf.Abs(Mathf.Sin(t * 5f + i));
+                    StoryRound(new Rect(spark.x - size * .5f, spark.y - size * .5f, size, size), StoryGold, size * .5f);
+                }
+            }
+            // Two operators in caps: excited hops, then a rivalry glare.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool glare = t > 2.1f;
+                float hop = !glare ? Mathf.Abs(Mathf.Sin(t * 7f + side)) * 22f : 0f;
+                Vector2 feet = new Vector2(bossFeet.x + side * 250f, floorY - hop);
+                Color body = side < 0 ? StoryCoral : StoryTeal;
+                DrawStoryBean(feet, 110f, Color.Lerp(body, StoryCream, .25f), glare, t + side);
+                StoryFill(new Rect(feet.x - 34f, feet.y - 112f, 68f, 14f), body);
+                StoryFill(new Rect(feet.x + side * -10f - 20f, feet.y - 104f, 40f, 6f), body);
+                if (glare)
+                {
+                    // Little lightning between the two rivals.
+                    float zap = Mathf.Repeat(t * 6f, 1f);
+                    StoryFill(new Rect(bossFeet.x - 110f + zap * 30f, floorY - 70f, 26f, 6f), StoryGold);
+                    StoryFill(new Rect(bossFeet.x + 84f - zap * 30f, floorY - 70f, 26f, 6f), StoryGold);
+                }
+            }
+        }
+
+        // Scene 3: a queue of impatient riders; a lift arrives and they hop in.
         void DrawStoryWaiting(Rect frame, float t)
         {
             float floorY = frame.yMax - 80f;
@@ -472,9 +540,33 @@ namespace CrazyElevator.Managers
             StoryTransform(new Vector2(loser.center.x, loser.yMax), 0f, new Vector2(1f + .08f * slump, 1f - .1f * slump),
                 () => DrawStoryCar(loser, StoryTeal, 0f, 0f));
             if (reveal > .5f)
-            {
                 DrawStoryBean(new Vector2(winner.center.x, winner.yMax - 16f - bounce), 70f, StoryBeans[0], false, t);
-                DrawStoryBean(new Vector2(loser.center.x, loser.yMax - 16f), 60f, StoryBeans[1], true, t);
+            // The loser leaves the car with a box of desk things... FIRED!
+            float leave = Mathf.Clamp01((t - 2.4f) / 1.2f);
+            if (reveal > .5f)
+            {
+                Vector2 feet = new Vector2(Mathf.Lerp(loser.center.x, frame.xMax - 40f, leave), stage - Mathf.Abs(Mathf.Sin(leave * 18f)) * 6f);
+                DrawStoryBean(feet, 66f, StoryBeans[1], true, t);
+                if (leave > 0f)
+                {
+                    Rect box = new Rect(feet.x - 26f, feet.y - 44f, 52f, 34f);
+                    StoryFill(box, new Color32(196, 150, 96, 255));
+                    StoryFill(new Rect(box.x, box.y, box.width, 6f), new Color32(160, 116, 70, 255));
+                    StoryRound(new Rect(box.x + 10f, box.y - 12f, 14f, 16f), new Color32(120, 200, 120, 255), 6f);
+                }
+            }
+            if (t > 2.6f)
+            {
+                float stamp = EaseOutBack01(Mathf.Clamp01((t - 2.6f) / .25f));
+                Vector2 at = new Vector2(loser.center.x + 40f, loser.y - 50f);
+                StoryTransform(at, -12f, Vector2.one * Mathf.LerpUnclamped(1.8f, 1f, stamp), () =>
+                {
+                    StoryRound(new Rect(at.x - 82f, at.y - 30f, 164f, 60f), StoryCoral, 10f);
+                    StoryRound(new Rect(at.x - 76f, at.y - 24f, 152f, 48f), StoryCream, 8f);
+                    var firedStyle = new GUIStyle(cardTitle) { fontSize = 34, alignment = TextAnchor.MiddleCenter };
+                    MenuPresentation.Label(new Rect(at.x - 76f, at.y - 24f, 152f, 48f), new GUIContent("FIRED!"),
+                        firedStyle, StoryCoral * GUI.color);
+                });
             }
 
             // The crown drops onto the winner.

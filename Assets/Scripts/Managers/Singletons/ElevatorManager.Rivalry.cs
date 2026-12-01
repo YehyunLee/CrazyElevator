@@ -228,6 +228,74 @@ namespace CrazyElevator.Managers
             }
         }
 
+        // ---------- Power chips ----------
+        // Short "who's aboard and what they do" chips above the car, so every
+        // passenger power is visible while it is active.
+        static string PowerChipText(Rider rider)
+        {
+            switch (rider.Kind)
+            {
+                case "ELDERLY": return "GRANDMA · SLOW";
+                case "PREGNANT": return "BABY · IMPATIENT";
+                case "GROUP": return "TRIO · FAST + CANDY";
+                case "HANDYMAN": return "HANDYMAN · NO RUST";
+                case "HUNTER": return "HUNTER · STUNS";
+                case "DIVER": return "DIVER · SHIELD";
+                case "BOUNCER": return "BOUNCER · BIG BUMPS";
+                case "BOSS": return "BOSS · BONUS";
+                case "INTERVIEW": return "INTERVIEW · HURRY";
+                case "COURIER": return "COURIER · EXPRESS";
+                case "FAIRY": return "FAIRY · TIME FREEZE";
+                case "GOBLIN": return "GOBLIN · RAIL DASH";
+                case "MUSHROOM": return "MUSHROOM · CALM";
+                case "ASTRONAUT": return "ASTRONAUT · ANCHOR";
+                case "ALIEN": return "ALIEN · BEAM PICKUP";
+                case "OCTOPUS": return "INKY · INK RIVAL";
+                case "THIEF": return "PIP · PICKPOCKET";
+                case "COMET": return "COSMO · STAR STRIKE";
+                default: return null;
+            }
+        }
+
+        readonly System.Collections.Generic.List<string> powerChipKinds = new System.Collections.Generic.List<string>();
+
+        // Returns the height (pixels) used, so the anger badge can sit above it.
+        internal float DrawPowerChips(Camera camera, Rect view, float scale)
+        {
+            if (Event.current.type != EventType.Repaint || camera == null || exteriorCar == null || round == null) return 0f;
+            powerChipKinds.Clear();
+            Rider first = null, second = null, third = null;
+            foreach (Rider rider in round.Riders)
+            {
+                if (!round.Owns(rider) || PowerChipText(rider) == null || powerChipKinds.Contains(rider.Kind)) continue;
+                powerChipKinds.Add(rider.Kind);
+                if (first == null) first = rider; else if (second == null) second = rider; else if (third == null) third = rider;
+            }
+            if (first == null) return 0f;
+            Vector3 projected = camera.WorldToScreenPoint(CarTopWorld() + Vector3.up * .8f);
+            if (projected.z <= 0f) return 0f;
+            Vector2 anchor = new Vector2(projected.x, Screen.height - projected.y);
+            if (!view.Contains(anchor)) return 0f;
+            var label = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * scale)),
+                alignment = TextAnchor.MiddleCenter, wordWrap = false
+            };
+            GameTypography.Apply(label, true);
+            float chipHeight = 22f * scale, gap = 4f * scale, used = 0f;
+            Rider[] chips = { first, second, third };
+            for (int i = 0; i < chips.Length && chips[i] != null; i++)
+            {
+                string text = PowerChipText(chips[i]);
+                float width = label.CalcSize(new GUIContent(text)).x + 18f * scale;
+                Rect chip = new Rect(anchor.x - width * .5f, anchor.y - used - chipHeight, width, chipHeight);
+                MenuPresentation.Card(chip, PassengerAbilityAccent(chips[i]), false, 2f * scale);
+                MenuPresentation.Label(chip, new GUIContent(text), label, MenuPresentation.Ink);
+                used += chipHeight + gap;
+            }
+            return used;
+        }
+
         // ---------- Astronaut: anchored against knockback ----------
         bool AnchoredAgainstKnockback => !MenuManager.TutorialActive && round != null
             && round.HasOnboardFeature(PassengerFeature.GravityAnchor);

@@ -62,7 +62,9 @@ namespace CrazyElevator.Managers
             Transform world = exteriorCar.parent;
             Color sky = ShaftPalette(round.ActiveDimension);
             Color trackAccent = TrackPrimaryColour(round.ActiveDimension);
-            SyncShaftBounds(world, Color.Lerp(MapSteel, trackAccent, .36f));
+            // Every track in a world shares its accent: centre guide rails, floor
+            // rails and side tracks (see also StyleThemedSideTrack).
+            SyncShaftBounds(world, Color.Lerp(MapSteel, trackAccent, .8f));
             Transform bands = world.Find("Shaft World Bands");
             if (bands != null)
                 foreach (Transform band in bands)
@@ -125,7 +127,7 @@ namespace CrazyElevator.Managers
                     trackView.gameObject.SetActive(inWorld && SideTrackEnabledInRound(trackIndex, roundNumber));
                     if (trackView.gameObject.activeSelf)
                     {
-                        StyleRailPart(trackView.Find("Spine"), MapSteel);
+                        StyleRailPart(trackView.Find("Spine"), Color.Lerp(MapSteel, trackAccent, .55f));
                         StyleRailPart(trackView.Find("Left post"), trackAccent);
                         StyleRailPart(trackView.Find("Right post"), trackAccent);
                         StyleRailPart(trackView.Find("Top bumper"), trackAccent);
@@ -321,8 +323,15 @@ namespace CrazyElevator.Managers
                 line.enabled = true;
                 line.useWorldSpace = false;
                 line.positionCount = pointCount;
-                line.startWidth = line.endWidth = railIndex == 1 ? .34f : .17f;
-                line.startColor = line.endColor = railIndex == 1 ? main : Color.Lerp(MapSteel, trim, .62f);
+                line.startWidth = line.endWidth = railIndex == 1 ? .34f : .2f;
+                Color lineColour = railIndex == 1 ? Color.Lerp(main, MapSteel, .25f) : main;
+                line.startColor = line.endColor = lineColour;
+                // The line material may ignore vertex colour; tint it directly too.
+                var tint = new MaterialPropertyBlock();
+                line.GetPropertyBlock(tint);
+                tint.SetColor("_BaseColor", lineColour);
+                tint.SetColor("_Color", lineColour);
+                line.SetPropertyBlock(tint);
 
                 float railOffset = railIndex == 0 ? -1.5f : railIndex == 2 ? 1.5f : 0f;
                 float depth = railIndex == 1 ? .9f : 0f;
@@ -931,9 +940,11 @@ namespace CrazyElevator.Managers
                 return;
             }
         }
+        // An Alien aboard beams riders in from either centre lane.
         internal bool AtPickupLane(Rider rider)
             => rider == null || MenuManager.TutorialActive || rider.OriginStop != CenterStop
-                || Mathf.Abs(RouteLateralX - CentreQueueLaneX(rider)) <= PickupLaneReach;
+                || Mathf.Abs(RouteLateralX - CentreQueueLaneX(rider)) <= PickupLaneReach
+                || round != null && round.HasOnboardFeature(PassengerFeature.UfoLink) && OnMainShaft(RouteLateralX);
 
         Vector3 WaitingWorldPosition(Rider rider)
             => WaitingCabinOrigin(rider) + PhysicalCabinRotation * (WaitingQueuePosition(rider) * PhysicalCabinScale);

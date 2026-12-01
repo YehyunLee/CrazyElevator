@@ -257,7 +257,7 @@ namespace CrazyElevator.Managers
             AddDimensionEntry(1, "CANDYLAND", "1.25 floors per second.");
             AddPassengerEntry(1, "PREGNANT", "MOM + BABY", "Takes two spaces. The crying baby makes passenger patience drain faster.");
             AddPassengerEntry(1, "BOSS", "THE BOSS", "An on-time delivery earns a bonus.");
-            AddPassengerEntry(1, "BOUNCER", "THE BOUNCER", "Takes two spaces and strengthens elevator collision rebounds in 1v1.");
+            AddPassengerEntry(1, "BOUNCER", "THE BOUNCER", "Takes two spaces. Big bumps: your collisions knock the rival car much harder.");
             AddPassengerEntry(1, "GROUP", "THE TRIO", "Three spaces. The group speeds up the elevator. In 1v1, a boarded Trio leaves candy behind. Rivals who hit it lose speed.");
             AddPassengerEntry(1, "ELDERLY", "GRANDMA", "Slows the elevator and can calm the baby while both are aboard.");
 
@@ -270,14 +270,14 @@ namespace CrazyElevator.Managers
 
             AddDimensionEntry(3, "MYSTICAL FOREST", "Meet the forest passengers.");
             AddQuirkEntry(3, "WILD GROWTH", "Glowing vines sweep across a track. Switch tracks or use a forest passenger's ability.");
-            AddPassengerEntry(3, "FAIRY", "THE FAIRY", "Fireflies reveal a safe route. A clean dodge gives the elevator a short speed boost.");
-            AddPassengerEntry(3, "GOBLIN", "THE GOBLIN", "Cuts through the vines and rides the side track as a shortcut.");
-            AddPassengerEntry(3, "MUSHROOM", "THE MUSHROOM", "A spore burst blocks a vine hit. In 1v1 the spores also scare off Pip's pickpocket.");
+            AddPassengerEntry(3, "FAIRY", "THE FAIRY", "Time freeze: while she rides, no rider loses patience. Her fireflies also light a safe route past vines.");
+            AddPassengerEntry(3, "GOBLIN", "THE GOBLIN", "Rail dash: your car slides along floor rails 1.8x faster. Also cuts through vines.");
+            AddPassengerEntry(3, "MUSHROOM", "THE MUSHROOM", "Calm spores: bumps never anger your riders. Also blocks a vine hit and scares off Pip's pickpocket.");
             AddPassengerEntry(3, "THIEF", "PIP THE BANDIT", "1v1 trickster. An on-time delivery steals up to 60 points from the rival. A rival Mushroom blocks the theft.");
             AddDimensionEntry(4, "SPACE", "A UFO beam moves a waiting passenger. Watch the new floor.");
             AddQuirkEntry(4, "GRAVITY WAKE", "A black hole distorts the shaft. The UFO beam pulls the elevator sideways.");
             AddPassengerEntry(4, "ASTRONAUT", "THE ASTRONAUT", "Tethers the elevator to resist the gravity pull. In 1v1, collisions can't knock you back and Cosmo's star bounces off.");
-            AddPassengerEntry(4, "ALIEN", "THE ALIEN", "Uses the UFO beam to slingshot the elevator onto a side track.");
+            AddPassengerEntry(4, "ALIEN", "THE ALIEN", "Beam pickup: board waiting riders from either centre lane. Also rides the UFO beam to a side track.");
             AddPassengerEntry(4, "COMET", "COSMO THE STAR KID", "1v1 trickster. An on-time delivery drops a star on the rival: it spins and is stunned. A rival Astronaut blocks it.");
         }
 

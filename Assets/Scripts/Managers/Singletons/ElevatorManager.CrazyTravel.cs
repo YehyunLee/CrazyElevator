@@ -277,11 +277,18 @@ namespace CrazyElevator.Managers
             lastRouteVertical = v;
             if (horizontalPressed) routeHorizontalPrimary = true;
             else if (verticalPressed) routeHorizontalPrimary = false;
+            // A fresh press is a deliberate turn: let it catch the rail/track just
+            // left (the catch blocks only stop held diagonals from zig-zagging).
+            if (horizontalPressed) railCatchBlockFloor = -1;
+            if (verticalPressed) trackCatchBlockX = float.NaN;
             if (h == 0 && v != 0) routeHorizontalPrimary = false;
             else if (v == 0 && h != 0) routeHorizontalPrimary = true;
             bool wantsRail = h != 0 && routeHorizontalPrimary;
             bool wantsTrack = v != 0 && !routeHorizontalPrimary;
             if (h == 0) laneSwitchHeld = false;
+            // Holding A/D between the centre shafts first changes lane; keep holding
+            // and the car carries on onto the floor rail instead of stalling.
+            else if (laneSwitchHeld && Match != null && !Match.LaneSwitching(this)) laneSwitchHeld = false;
             if (railRiding)
             {
                 if (worldForcedRailTime > 0f) return;
@@ -297,6 +304,23 @@ namespace CrazyElevator.Managers
             if (horizontalPressed && !sidewaysPractice)
                 laneSwitchHeld = TrySwitchDuelLane(h);
             if (h != 0 && (!laneSwitchHeld || sidewaysPractice)) pendingRailDirection = h;
+        }
+
+        // Where a queued sideways turn will happen: the next floor in the travel
+        // direction, or the nearest floor when stopped. Drawn as a guide arrow.
+        internal bool TryGetTurnPreview(out Vector3 world, out int direction)
+        {
+            world = default;
+            direction = pendingRailDirection;
+            if (IsNpc || direction == 0 || railRiding || phase != Phase.Moving || exteriorCar == null
+                || exteriorCar.parent == null) return false;
+            int floor = Mathf.Abs(travelVelocity) > .05f
+                ? (travelVelocity > 0f ? Mathf.CeilToInt(travelFloor - .02f) : Mathf.FloorToInt(travelFloor + .02f))
+                : Mathf.RoundToInt(travelFloor);
+            floor = Mathf.Clamp(floor, MinTravelFloor, MaxTravelFloor);
+            world = exteriorCar.parent.TransformPoint(new Vector3(RouteLateralX + direction * 4.5f,
+                floor * ShaftFloorHeight + 1.2f, -2.4f));
+            return true;
         }
 
         // In 1v1, A/D between the centre shafts still changes lane first.
@@ -404,6 +428,11 @@ namespace CrazyElevator.Managers
             return found != 0;
         }
 
+        // A Goblin aboard dashes along floor rails.
+        const float GoblinRailDash = 1.8f;
+        float RailDashMultiplier => round != null && round.HasOnboardFeature(PassengerFeature.ForestShortcut)
+            ? GoblinRailDash : 1f;
+
         void AdvanceRailStep(float dt)
         {
             travelFloor = Mathf.MoveTowards(travelFloor, railFloor, RailSettleSpeed * dt);
@@ -411,7 +440,7 @@ namespace CrazyElevator.Managers
             float before = routeLateralX;
             // Vines hold the car briefly, then release it into the shove.
             float vineRelease = worldVineTime > 0f ? Mathf.SmoothStep(.18f, .75f, 1.5f - worldVineTime) : 1f;
-            routeLateralX += railVelocity * ShaftFloorHeight * vineRelease * dt;
+            routeLateralX += railVelocity * ShaftFloorHeight * vineRelease * RailDashMultiplier * dt;
             bool tutorialReturn = MenuManager.TutorialHoldsAtShaft(this)
                 || MenuManager.TryGetTutorialStopFloor(this, out _);
             if (tutorialReturn && HoldAtTutorialShaft(before)) return;

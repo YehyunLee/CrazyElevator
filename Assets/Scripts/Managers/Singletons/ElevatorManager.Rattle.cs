@@ -13,7 +13,7 @@ namespace CrazyElevator.Managers
     //   3 bumps - had enough: they pull the emergency stop, the car docks at the
     //             nearest floor and they storm out (wrong-stop penalty).
     // Anger cools off by one level every RattleCoolSeconds without a bump.
-    // A Bouncer aboard keeps everyone calm. Tutorial practice is exempt.
+    // A Mushroom aboard keeps everyone calm (soothing spores). Tutorial practice is exempt.
     public sealed partial class ElevatorManager
     {
         const float AngryRattle = 2f, FuriousRattle = 3f;
@@ -23,6 +23,7 @@ namespace CrazyElevator.Managers
         readonly HashSet<Rider> furiousRiders = new HashSet<Rider>();
         readonly List<Rider> rattleScratch = new List<Rider>();
         bool emergencyStopPending;
+        static bool rattleTipShown;
         float rattleShake;
         Texture2D rattleFaceTexture;
 
@@ -43,9 +44,10 @@ namespace CrazyElevator.Managers
         internal void RattlePassengers()
         {
             if (MenuManager.TutorialActive || round == null || round.Finished) return;
-            if (HasBouncer)
+            if (round.HasOnboardFeature(PassengerFeature.ForestSporeGuard))
             {
-                ShowActionFeedback("BOUNCER: \"I GOT YOU, FOLKS!\"", true);
+                ShowActionFeedback("MUSHROOM SPORES KEEP RIDERS CALM", true);
+                EmitPuffBurst(CarTopWorld(), 8, new Color32(255, 190, 200, 255), 2.5f);
                 return;
             }
             int rattled = 0;
@@ -82,10 +84,16 @@ namespace CrazyElevator.Managers
             }
             else if (angry)
             {
-                ShowActionFeedback("PASSENGERS ANGRY · HALF PAY", false, true);
+                ShowActionFeedback("RIDERS ANGRY: HALF PAY · ONE MORE BUMP = RAGE QUIT", false, true);
                 Play(NextAuthoredClip(angryDeliverySfx01, angryDeliverySfx02, ref angryDeliverySfxIndex, buzz), .7f);
             }
-            else ShowActionFeedback("HEY! WATCH IT!", false);
+            else if (!rattleTipShown)
+            {
+                // The first bump of the match explains the rule once.
+                rattleTipShown = true;
+                ShowActionFeedback("BUMPS ANNOY YOUR RIDERS · 3 BUMPS = THEY QUIT", false, true);
+            }
+            else ShowActionFeedback("HEY! WATCH IT! (1/3)", false);
         }
 
         void TickRattle(float dt)
@@ -127,35 +135,45 @@ namespace CrazyElevator.Managers
         }
 
         // Angry face and anger pips over the car in the shaft view.
-        internal void DrawRattleBadge(Camera camera, Rect view, float scale)
+        internal void DrawRattleBadge(Camera camera, Rect view, float scale, float raise = 0f)
         {
             if (Event.current.type != EventType.Repaint || camera == null || exteriorCar == null) return;
             float level = CabinRattle;
             if (level < .35f) return;
             Vector3 projected = camera.WorldToScreenPoint(CarTopWorld() + Vector3.up * 2.4f);
             if (projected.z <= 0f) return;
-            Vector2 centre = new Vector2(projected.x, Screen.height - projected.y);
+            Vector2 centre = new Vector2(projected.x, Screen.height - projected.y - raise);
             if (!view.Contains(centre)) return;
             centre.x += Mathf.Sin(Time.unscaledTime * 55f) * 6f * scale * rattleShake;
             bool furious = level >= FuriousRattle;
+            bool angry = level >= AngryRattle - .001f;
             int pips = Mathf.Clamp(Mathf.CeilToInt(level - .001f), 1, 3);
-            Color accent = furious ? MenuPresentation.Coral : level >= AngryRattle - .001f
+            Color accent = furious ? MenuPresentation.Coral : angry
                 ? new Color32(255, 150, 60, 255) : MenuPresentation.Brass;
+            string text = furious ? "RAGE QUIT!" : angry ? "ANGRY · HALF PAY" : "ANNOYED";
 
-            float pulse = 1f + .12f * rattleShake + (furious ? .06f * Mathf.Sin(Time.unscaledTime * 12f) : 0f);
-            Vector2 size = new Vector2(96f, 34f) * scale * pulse;
+            // Riders' mood, shaking after each bump: face, words, and 3 bump pips.
+            float pulse = 1f + .14f * rattleShake + (furious ? .07f * Mathf.Sin(Time.unscaledTime * 12f) : 0f);
+            Vector2 size = new Vector2(176f, 44f) * scale * pulse;
             Rect plate = new Rect(centre - size * .5f, size);
-            MenuPresentation.Paint(new Rect(plate.x, plate.y + 3f * scale, plate.width, plate.height), MenuPresentation.Ink);
-            MenuPresentation.Paint(plate, accent);
+            MenuPresentation.Card(plate, accent, furious, 4f * scale);
             rattleFaceTexture ??= PassengerIconLibrary.CreateAngryFace(MenuPresentation.Paper, MenuPresentation.Ink);
-            float face = plate.height - 6f * scale;
-            GUI.DrawTexture(new Rect(plate.x + 4f * scale, plate.y + 3f * scale, face, face), rattleFaceTexture);
+            float face = plate.height - 12f * scale;
+            GUI.DrawTexture(new Rect(plate.x + 7f * scale, plate.y + 5f * scale, face, face), rattleFaceTexture);
+            var label = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = Mathf.Max(1, Mathf.RoundToInt(15f * scale * pulse)),
+                alignment = TextAnchor.MiddleLeft, wordWrap = false
+            };
+            GameTypography.Apply(label, true);
+            MenuPresentation.Label(new Rect(plate.x + face + 13f * scale, plate.y + 3f * scale,
+                plate.width - face - 20f * scale, plate.height * .55f), new GUIContent(text), label, MenuPresentation.Ink);
             for (int i = 0; i < 3; i++)
             {
-                float pip = 11f * scale;
-                Rect dot = new Rect(plate.x + face + 12f * scale + i * (pip + 5f * scale),
-                    plate.center.y - pip * .5f, pip, pip);
-                MenuPresentation.Paint(dot, i < pips ? MenuPresentation.Ink : new Color(0f, 0f, 0f, .2f));
+                float pip = 8f * scale;
+                Rect dot = new Rect(plate.x + face + 14f * scale + i * (pip + 4f * scale),
+                    plate.yMax - pip - 9f * scale, pip, pip);
+                MenuPresentation.Paint(dot, i < pips ? MenuPresentation.Ink : new Color(0f, 0f, 0f, .18f));
             }
         }
 
