@@ -1,0 +1,2 @@
+{"outDir": "captures/ui_intro", "take": "ui_intro", "world": 0, "round": 1, "seed": 100, "fps": 60, "width": 1920, "height": 1080,
+ "quality": 80, "screen": true, "screenFlip": false, "startOn": "boot", "captureSeconds": 5}

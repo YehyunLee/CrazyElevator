@@ -8,13 +8,15 @@ text, no voice and no camera footage: every frame is captured gameplay.
 
 | Path | What |
 | --- | --- |
-| `out/CrazyElevator_Trailer_Final_1080p60.mp4` | **The final trailer** (1920x1080, 60 fps, H.264 + AAC, -14 LUFS), rendered from `edl_v5.py` |
-| `edl_v5.py` | **Final cut list**: gameplay with the HUD and cinematic shots in turn, three power trios (card, close-up, in-game popup), five one-line titles in the logo's style, VIP, results, logo |
+| `out/CrazyElevator_Trailer_Final_1080p60.mp4` | **The final trailer** (1920x1080, 60 fps, H.264 + AAC, -14 LUFS), rendered from `edl_v6.py` |
+| `edl_v6.py` | **Final cut list**: v5 plus a longer powers title, the six-angle slow-motion run-up into the crash (no VIP), and the designed crash sound |
+| `edl_v5.py` | Previous cut: gameplay with the HUD and cinematic shots in turn, three power trios (card, close-up, in-game popup), five one-line titles in the logo's style, VIP, results, logo |
 | `edl_v4.py` | Previous cut (more cards and cutaways, more titles) |
 | `edl_v3.py` | Earlier cut: gameplay view without HUD, passenger roll call |
 | `edl_final.py` | First cut list (v2), kept for comparison |
 | `captures/v2_*/` | The takes the trailer uses: one MP4 per camera, a per-frame log, events, sound log, sound clips |
 | `out/stills/`, `out/CrazyElevator_Trailer_stills.jpg` | Clean screenshots for itch.io, and a frame-every-1.5 s sheet of the cut |
+| `sfx_design/` | Designed crash sounds (`tools/impact.py`): used for every collision, layered under the game's own crash cue |
 | `REVIEW.md` | Calls made, what was not checked, weakest parts, upload notes |
 | `configs/*.json` | One capture config per take (world, seed, cameras, slow-motion keys) |
 | `tools/` | Capture helpers and the editor (see below) |
@@ -74,10 +76,10 @@ and `tools/angles.py` and update the cut list.
 
 ```sh
 V=<python with numpy, opencv-python, soundfile, scipy, pyloudnorm>  # plus ffmpeg on PATH
-$V tools/mix.py edl_v5.py out/mix.wav                    # music + game sound effects, -14 LUFS
-$V tools/render.py edl_v5.py out/trailer.mp4 --audio out/mix.wav
-$V tools/render.py edl_v5.py out/preview.mp4 --preview --from 40 --to 50   # quick look
-$V tools/board.py edl_v5.py out/board.jpg                # storyboard of every shot
+$V tools/mix.py edl_v6.py out/mix.wav                    # music + game sound effects, -14 LUFS
+$V tools/render.py edl_v6.py out/trailer.mp4 --audio out/mix.wav
+$V tools/render.py edl_v6.py out/preview.mp4 --preview --from 40 --to 50   # quick look
+$V tools/board.py edl_v6.py out/board.jpg                # storyboard of every shot
 ```
 
 The music is the game's own `Crazy Elevator Main Theme V2.wav` (116 BPM).

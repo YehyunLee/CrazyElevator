@@ -169,6 +169,9 @@ def main():
             if t - last_time.get(name, -9) < MIN_GAP[name]:
                 continue
             path = CAPTURES / take / r['file'] if r['file'] else None
+            swap = getattr(edl, 'CLIP_REPLACE', {}).get(name)
+            if swap:  # a designed sound in place of the game's clip
+                path = ROOT / swap
             if path is None or not path.exists():
                 path = find_game_clip(name)
                 if path is None:
@@ -186,6 +189,8 @@ def main():
     # --- extra hits: (time, clip name or path, gain) ---
     for (t, name, g) in getattr(edl, 'EXTRA_SFX', []):
         p = pathlib.Path(name)
+        if not p.is_absolute() and (ROOT / name).exists():
+            p = ROOT / name
         if not p.exists():
             p = next(CAPTURES.rglob(f'sfx/{name.replace(" ", "_")}.wav'), None) or find_game_clip(name)
         if p is None:
