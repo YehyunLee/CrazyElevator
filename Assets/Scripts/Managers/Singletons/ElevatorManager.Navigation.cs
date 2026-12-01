@@ -623,7 +623,12 @@ namespace CrazyElevator.Managers
             int floor = NearbyFloor;
             if (Mathf.Abs(travelFloor - floor) > stopWindow) return false;
             int stop = StopOnTrack(RouteLateralX);
-            if (stop < 0 || floor == round.Floor && stop == round.Stop) return false;
+            if (stop < 0) return false;
+            // The landing just left only re-docks for a pickup: a rider who appeared
+            // there afterwards, or one reached by switching lanes. A short cooldown
+            // stops a car that has just departed from docking straight back.
+            bool sameDock = floor == round.Floor && stop == round.Stop;
+            if (sameDock && Time.time - lastDepartureTime < .8f) return false;
             if (MenuManager.TutorialActive && !MenuManager.TutorialCanAutoStopAt(this, floor, stop))
                 return false;
             foreach (Rider rider in round.Riders)
@@ -635,6 +640,7 @@ namespace CrazyElevator.Managers
                 bool pickup = !rider.Boarded && round.IsQueuedAtStop(rider)
                     && rider.Origin == floor && rider.OriginStop == stop && HasBoardingSpace(rider)
                     && AtPickupLane(rider);
+                if (sameDock && !pickup) continue;
                 if (dropOff || pickup)
                 {
                     RequestFloorStop();

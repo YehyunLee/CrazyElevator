@@ -565,8 +565,11 @@ namespace CrazyElevator.Managers
                 + GameplayVerticalKeys + ".";
             Play(click);
         }
+        float lastDepartureTime = -10f;
+
         void BeginBuildingTravel()
         {
+            lastDepartureTime = Time.time;
             passedFloors.Clear(); passedFloors.Add(round.Floor);
             int missed = round.LeaveFloor();
             if (missed > 0)

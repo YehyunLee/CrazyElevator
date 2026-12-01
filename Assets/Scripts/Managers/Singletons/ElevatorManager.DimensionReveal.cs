@@ -531,25 +531,25 @@ namespace CrazyElevator.Managers
             Color edge = Color.Lerp(accent, MenuPresentation.Ink, .48f);
             Color paper = MenuPresentation.Paper;
             Color ink = MenuPresentation.Ink;
-            Rect header = new Rect(70f, 34f, 1060f, 78f);
-            MenuPresentation.Plaque(header, paper, edge, 8f);
-            MenuPresentation.Plaque(new Rect(88f, 51f, 128f, 44f), accent, edge, 4f);
+            // A centred round card (title-button style) and a plain subtitle.
+            Rect roundCard = new Rect(470f, 22f, 260f, 66f);
+            MenuPresentation.Card(roundCard, accent);
 
             var badgeText = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18, alignment = TextAnchor.MiddleCenter, wordWrap = false
+                fontSize = 30, alignment = TextAnchor.MiddleCenter, wordWrap = false
             };
             GameTypography.Apply(badgeText, true);
             badgeText.normal.textColor = MenuPresentation.DisplayColor(ink);
-            GUI.Label(new Rect(88f, 51f, 128f, 44f), "ROUND " + roundNumber, badgeText);
+            GUI.Label(roundCard, "ROUND " + roundNumber, badgeText);
 
             var heading = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 34, alignment = TextAnchor.MiddleLeft, wordWrap = false
+                fontSize = 22, alignment = TextAnchor.MiddleCenter, wordWrap = false
             };
             GameTypography.Apply(heading, true);
-            heading.normal.textColor = MenuPresentation.DisplayColor(ink);
-            GUI.Label(new Rect(244f, 45f, 840f, 56f), "WHAT'S NEW THIS ROUND?", heading);
+            heading.normal.textColor = MenuPresentation.DisplayColor(paper);
+            GUI.Label(new Rect(70f, 96f, 1060f, 30f), "WHAT'S NEW THIS ROUND?", heading);
 
             int cardCount = roundNumber >= 3 ? 2 : 1;
             float cardHeight = cardCount == 2 ? 174f : 264f;
@@ -576,8 +576,7 @@ namespace CrazyElevator.Managers
             if (elapsed >= DimensionRevealConfirmDelay)
             {
                 Rect confirm = new Rect(450f, 574f, 300f, 50f);
-                Color face = confirm.Contains(Event.current.mousePosition) ? paper : MenuPresentation.Teal;
-                MenuPresentation.Plaque(confirm, face, ink, 5f);
+                MenuPresentation.Card(confirm, MenuPresentation.Teal, confirm.Contains(Event.current.mousePosition), 5f);
                 badgeText.fontSize = 19;
                 GUI.Label(confirm, "START ROUND", badgeText);
                 DrawGameplayKeyHint(new Rect(confirm.xMax + 12f, confirm.y, 50f, 50f), GameplayConfirmKey);
