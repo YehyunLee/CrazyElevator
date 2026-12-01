@@ -305,6 +305,7 @@ namespace CrazyElevator.Match
                 resultActionMoveHeld = false;
                 resultActionMoveRepeatTimer = 0f;
                 player.PlayEndingDrum();
+                ClearShaftItems();
             }
 
             if (player.IntroPlaying || Rival.IntroPlaying || player.CountdownPlaying
@@ -411,6 +412,7 @@ namespace CrazyElevator.Match
             vipRevealStarted = false;
             hazardEventStarted = false;
             performanceReviewDone = false;
+            ClearShaftItems();
             eventMessageTime = 0f;
             eventMessage = null;
             candyTrails.Clear();
@@ -433,6 +435,7 @@ namespace CrazyElevator.Match
 
         void UpdateRivalInteractions(float dt)
         {
+            TickShaftItems(dt);
             if (HasCompetitiveOpponent && !player.ShiftFinished && !Rival.ShiftFinished)
                 UpdateDuelPickups(dt);
             vipClaimTime = Mathf.Max(0f, vipClaimTime - dt);
@@ -888,6 +891,7 @@ namespace CrazyElevator.Match
             if (requested == targetTrack[seat]) return;
 
             targetTrack[seat] = requested;
+            SfxManager.Instance?.PlayLaneSwish(actor.IsNpc ? .25f : .5f);
         }
 
         public bool BeginTutorialCollisionPractice(int attackerSeat)
@@ -1304,6 +1308,7 @@ namespace CrazyElevator.Match
         void OnDestroy()
         {
             EndHitStop();
+            ClearShaftItems();
             foreach (var rail in soloRails)
                 if (rail != null) rail.gameObject.SetActive(true);
             if (collisionClip != null) Destroy(collisionClip);
@@ -1686,6 +1691,7 @@ namespace CrazyElevator.Match
             DrawMapCar(camera, view, Rival, 1, firstOnLeft ? 1f : -1f);
             player.DrawRattleBadge(camera, view, scale, player.DrawPowerChips(camera, view, scale));
             Rival.DrawRattleBadge(camera, view, scale, Rival.DrawPowerChips(camera, view, scale));
+            DrawShaftItemLabels(camera, view, scale);
             DrawTurnPreview(camera, view, player, 0, scale);
             DrawTurnPreview(camera, view, Rival, 1, scale);
         }

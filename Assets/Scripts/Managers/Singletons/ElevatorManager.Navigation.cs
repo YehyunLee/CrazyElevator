@@ -1072,7 +1072,7 @@ namespace CrazyElevator.Managers
         public void NpcChooseFloor()
         {
             if (!IsBoarding || round == null) return;
-            if (!FindNpcTarget(out int target, out int stop, out float laneX))
+            if (!FindNpcTarget(round.Floor, StopX(round.Stop), false, out int target, out int stop, out float laneX))
             {
                 target = round.Floor < MaxTravelFloor ? round.Floor + 1 : Mathf.Max(MinTravelFloor, round.Floor - 1);
                 stop = CenterStop;
@@ -1089,6 +1089,7 @@ namespace CrazyElevator.Managers
         {
             if (strongCollisionRecoil && collisionRecoilTimer > 0f) return;
             if (phase != Phase.Moving || round == null || npcTargetFloor < 0) return;
+            TickNpcBrain();
             float targetX = float.IsNaN(npcTargetLaneX) ? StopX(npcTargetStop) : npcTargetLaneX;
             if (railRiding)
             {
@@ -1139,12 +1140,72 @@ namespace CrazyElevator.Managers
                 if (Mathf.Abs(distance) <= 2.5f) RequestFloorStop();
                 return;
             }
-            float toCentre = ElevatorMatchType.ShaftCenterX - routeLateralX;
-            routeSteer = Mathf.Abs(toCentre) > .5f ? Mathf.Sign(toCentre) : 0f;
+            // Ride to the nearest real track that leaves toward the target floor.
+            // (Steering to the gap between the centre lanes parked the CPU on the
+            // rail with no track to catch.)
             pendingTrackDirection = npcTargetFloor > railFloor ? 1 : -1;
+            if (railFloor >= MaxTravelFloor) pendingTrackDirection = -1;
+            else if (railFloor <= MinTravelFloor) pendingTrackDirection = 1;
+            if (TryGetGlideToTrack(out int glide)) routeSteer = glide;
+            else
+            {
+                float toLane = NearestShaftX(routeLateralX) - routeLateralX;
+                routeSteer = Mathf.Abs(toLane) > .3f ? Mathf.Sign(toLane) : 0f;
+            }
         }
 
-        bool FindNpcTarget(out int floor, out int stop, out float laneX)
+        // ---------- CPU brain: re-plan while driving and never stay stuck ----------
+        float npcReplanClock, npcStallClock;
+        Vector2 npcStallAnchor;
+
+        void TickNpcBrain()
+        {
+            float dt = Time.deltaTime;
+            npcReplanClock -= dt;
+            if (npcReplanClock <= 0f)
+            {
+                // Pickups get claimed and new ones appear: keep choosing the best
+                // target from where the car actually is, not from its last stop.
+                npcReplanClock = .6f;
+                if (FindNpcTarget(travelFloor, RouteLateralX, true, out int floor, out int stop, out float lane))
+                {
+                    npcTargetFloor = floor;
+                    npcTargetStop = stop;
+                    npcTargetLaneX = lane;
+                }
+            }
+            Vector2 position = ShaftRoutePosition;
+            if ((position - npcStallAnchor).sqrMagnitude > .2f)
+            {
+                npcStallAnchor = position;
+                npcStallClock = 0f;
+                return;
+            }
+            npcStallClock += dt;
+            if (npcStallClock < .9f) return;
+            npcStallClock = 0f;
+            UnstickNpc();
+        }
+
+        void UnstickNpc()
+        {
+            if (railRiding)
+            {
+                // Parked on a rail: take whichever track is closest.
+                pendingTrackDirection = railFloor >= MaxTravelFloor ? -1 : railFloor <= MinTravelFloor ? 1
+                    : npcTargetFloor >= railFloor ? 1 : -1;
+                return;
+            }
+            // Blocked in the shaft (usually by the other car): change lane and
+            // pick a fresh target in the other direction.
+            if (Match != null && OnMainShaft(RouteLateralX))
+                Match.RequestTrack(this, Match.TrackNumber(this) == 1 ? 1 : -1);
+            RetargetNpcAfterCollision();
+        }
+
+        // Best stop for the CPU, measured from a floor/x position. While moving, the
+        // landing it just left is skipped for a moment so it does not bounce back.
+        bool FindNpcTarget(float fromFloor, float fromX, bool moving, out int floor, out int stop, out float laneX)
         {
             floor = -1;
             stop = CenterStop;
@@ -1163,10 +1224,14 @@ namespace CrazyElevator.Managers
                 else continue;
                 // Already docked here: skip, unless the rider waits in the other lane.
                 bool dockedHere = riderFloor == round.Floor && riderStop == round.Stop
-                    && (float.IsNaN(riderLane) || AtPickupLane(rider));
+                    && (float.IsNaN(riderLane) || AtPickupLane(rider))
+                    && (!moving || Time.time - lastDepartureTime < 1.5f);
                 if (riderFloor < MinTravelFloor || riderFloor > MaxTravelFloor || dockedHere) continue;
-                float cost = Mathf.Abs(riderFloor - round.Floor)
-                    + Mathf.Abs(StopOffsets[riderStop] - StopOffsets[round.Stop]) / 11f;
+                float targetX = !float.IsNaN(riderLane) ? riderLane
+                    : riderStop == CenterStop ? NearestShaftX(fromX) : StopWorldX(riderStop);
+                float cost = Mathf.Abs(riderFloor - fromFloor) + Mathf.Abs(targetX - fromX) / 11f;
+                // Delivering riders already aboard pays first.
+                if (round.Owns(rider)) cost -= .4f;
                 if (rider.IsVip && !rider.Boarded) cost -= 3f;
                 if (cost >= best) continue;
                 best = cost;

@@ -722,15 +722,7 @@ namespace CrazyElevator.Managers
                 scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
                 offsetX = (Screen.width - 1440 * scale) / 2; offsetY = (Screen.height - 900 * scale) / 2;
                 GUI.matrix = Matrix4x4.identity;
-                // The menu backdrop behind the logo, fading quickly into the game.
-                float reveal = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
-                if (reveal < 1f)
-                {
-                    Color introPrevious = GUI.color;
-                    GUI.color = new Color(1f, 1f, 1f, 1f - Mathf.SmoothStep(0f, 1f, reveal));
-                    MenuPresentation.Backdrop(new Rect(0f, 0f, Screen.width, Screen.height));
-                    GUI.color = introPrevious;
-                }
+                DrawIntroBackground();
                 GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
                 IntroOverlay();
                 GUI.matrix = Matrix4x4.identity;
@@ -1252,8 +1244,50 @@ namespace CrazyElevator.Managers
             float introScale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
             float introX = (Screen.width - 1440f * introScale) * .5f;
             float introY = (Screen.height - 900f * introScale) * .5f;
+            // The match draws the same full-screen title sequence, so the 3D scene
+            // never shows behind the logo.
+            GUI.matrix = Matrix4x4.identity;
+            DrawIntroBackground();
             GUI.matrix = Matrix4x4.TRS(new Vector3(introX, introY, 0), Quaternion.identity, Vector3.one * introScale);
             IntroOverlay();
+        }
+
+        // A stylised 2D stage for the title: deep purple with slowly turning
+        // sunburst rays. It fades out quickly once the logo has left.
+        void DrawIntroBackground()
+        {
+            float reveal = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
+            if (reveal >= 1f) return;
+            float alpha = 1f - Mathf.SmoothStep(0f, 1f, reveal);
+            float w = Screen.width, h = Screen.height;
+            Color previous = GUI.color;
+            Matrix4x4 previousMatrix = GUI.matrix;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            Panel(new Rect(0f, 0f, w, h), new Color32(36, 26, 52, 255));
+            // Rays from the logo's landing spot.
+            Vector2 centre = new Vector2(w * .5f, h * .4f);
+            float length = Mathf.Sqrt(w * w + h * h);
+            float spin = introTime * 9f;
+            for (int i = 0; i < 16; i++)
+            {
+                GUI.matrix = previousMatrix * Matrix4x4.TRS(centre, Quaternion.Euler(0f, 0f, spin + i * 22.5f), Vector3.one)
+                    * Matrix4x4.Translate(-centre);
+                // Each ray is a long thin wedge drawn as a widening stack of strips.
+                for (int strip = 0; strip < 6; strip++)
+                {
+                    float from = length * strip / 6f, width = 6f + strip * 26f;
+                    Panel(new Rect(centre.x + from, centre.y - width * .5f, length / 6f + 1f, width),
+                        new Color(.31f, .22f, .43f, .55f));
+                }
+            }
+            GUI.matrix = previousMatrix;
+            // A soft glow behind the logo and a vignette at the edges.
+            float glow = Mathf.Min(w, h) * .55f;
+            GUI.DrawTexture(new Rect(centre.x - glow, centre.y - glow, glow * 2f, glow * 2f), Texture2D.whiteTexture,
+                ScaleMode.StretchToFill, true, 0f, MenuPresentation.DisplayColor(new Color(1f, .78f, .45f, .08f * alpha)), 0f, glow);
+            Panel(new Rect(0f, 0f, w, h * .06f), new Color(0f, 0f, 0f, .25f));
+            Panel(new Rect(0f, h * .94f, w, h * .06f), new Color(0f, 0f, 0f, .25f));
+            GUI.color = previous;
         }
 
         // A single compact strip keeps essential information readable without
@@ -2040,8 +2074,54 @@ namespace CrazyElevator.Managers
         // Animate the opening title: the lift mark drops in and CRAZY stamps on.
         void IntroOverlay()
         {
+            // Impact at 1.12 s: a short screen shake and dust bursting from the logo.
+            float impact = introTime >= 1.12f ? Mathf.Exp(-(introTime - 1.12f) * 9f) : 0f;
+            Matrix4x4 shakeBase = GUI.matrix;
+            if (impact > .01f)
+                GUI.matrix = shakeBase * Matrix4x4.Translate(new Vector3(
+                    Mathf.Sin(introTime * 90f) * 14f * impact, Mathf.Cos(introTime * 70f) * 10f * impact, 0f));
+            DrawIntroLogo();
+            GUI.matrix = shakeBase;
+        }
+
+        void DrawIntroLogo()
+        {
             float logoProgress = EaseOut(Mathf.Clamp01((introTime - .18f) / 1.05f));
             float logoY = Mathf.Lerp(-150, 328, logoProgress);
+            float exit = Mathf.Clamp01((introTime - 2.48f) / .57f);
+            if (introTime >= 1.12f && exit < 1f)
+            {
+                // Dust puffs from the smash, drifting out and fading.
+                float age = introTime - 1.12f;
+                for (int i = 0; i < 10; i++)
+                {
+                    float angle = (i / 10f) * Mathf.PI + .15f;
+                    float travel = 90f + 220f * (1f - Mathf.Exp(-age * 4f));
+                    float size = Mathf.Max(0f, 46f - age * 30f) * (1f - exit);
+                    if (size <= 1f) continue;
+                    Vector2 p = new Vector2(720f + Mathf.Cos(angle) * travel * (i % 2 == 0 ? 1f : -1f),
+                        logoY + 70f - Mathf.Sin(angle) * 30f + age * 20f);
+                    GUI.DrawTexture(new Rect(p.x - size * .5f, p.y - size * .5f, size, size), Texture2D.whiteTexture,
+                        ScaleMode.StretchToFill, true, 0f, MenuPresentation.DisplayColor(new Color(1f, .95f, .86f, .5f * (1f - age / 1.4f))),
+                        0f, size * .5f);
+                }
+                // ELEVATOR pops in letter by letter under the mark.
+                const string word = "ELEVATOR";
+                var letters = new GUIStyle(stampWord) { fontSize = 58 };
+                for (int i = 0; i < word.Length; i++)
+                {
+                    float pop = Mathf.Clamp01((introTime - 1.32f - i * .055f) / .18f);
+                    if (pop <= 0f) continue;
+                    float lift = (1f - pop) * 36f;
+                    Rect letter = new Rect(720f + (i - 3.5f) * 54f - 30f, logoY + 84f - lift, 60f, 72f);
+                    Color previousColour = GUI.color;
+                    GUI.color = new Color(0f, 0f, 0f, .4f * pop * (1f - exit));
+                    GUI.Label(new Rect(letter.x + 4f, letter.y + 5f, letter.width, letter.height), word[i].ToString(), letters);
+                    GUI.color = new Color(1f, .78f, .3f, pop * (1f - exit));
+                    GUI.Label(letter, word[i].ToString(), letters);
+                    GUI.color = previousColour;
+                }
+            }
             float stampProgress = Mathf.Clamp01((introTime - 1.12f) / .24f);
             float wordAlpha = Mathf.Clamp01((introTime - 1.12f) / .18f);
             float fade = 1 - Mathf.Clamp01((introTime - 2.48f) / .57f);

@@ -228,6 +228,51 @@ namespace CrazyElevator.Managers
             }
         }
 
+        // ---------- Shaft items (ElevatorMatch.Items.cs) ----------
+        internal Transform ShaftWorldRoot => exteriorCar != null ? exteriorCar.parent : null;
+
+        internal Transform CreateShaftProp(string name, PrimitiveType kind, Vector3 local, Vector3 scale,
+            Color colour, Transform parent, Vector3 euler = default)
+            => Deco(name, kind, local, scale, colour, parent, euler);
+
+        internal void CollectCoinItem(int points)
+        {
+            AwardBumpPoints(points, CarTopWorld());
+            ShowActionFeedback("+" + points + " COINS!", true);
+            EmitSparkles(CarTopWorld(), 12, new Color32(255, 214, 72, 255));
+            AddCarSquashImpulse(new Vector2(-.8f, 1.2f));
+            if (!IsNpc) SfxManager.Instance?.PlayComboCoin(4, .6f);
+            NudgeJobSecurity(.1f);
+        }
+
+        internal void CollectTurboItem()
+        {
+            expressBoostTime = Mathf.Max(expressBoostTime, 4f);
+            routeBoostPulse = 1f;
+            ShowActionFeedback("TURBO!", true, true);
+            EmitSparkles(CarFeetWorld() + Vector3.up, 10, new Color32(255, 150, 60, 255));
+            AddCarSquashImpulse(new Vector2(-1.4f, 2.2f));
+            PunchShaftZoom(.4f);
+            if (!IsNpc) SfxManager.Instance?.PlayBoostWhoosh(.7f);
+        }
+
+        internal void HitOilItem()
+        {
+            if (round != null && round.HasOnboardFeature(PassengerFeature.GravityAnchor))
+            {
+                ShowActionFeedback("ANCHORED · NO SLIP", true);
+                return;
+            }
+            inkedTime = Mathf.Max(inkedTime, 1.3f);
+            carSpin = 1f;
+            travelVelocity *= .5f;
+            railVelocity *= .5f;
+            ShowActionFeedback("OIL SLICK! SPIN OUT", false, true);
+            EmitPuffBurst(CarFeetWorld() + Vector3.up * .5f, 10, new Color32(30, 26, 40, 255), 4f);
+            AddCarSquashImpulse(new Vector2(2f, -1.8f));
+            SfxManager.Instance?.PlaySplat(IsNpc ? .35f : .65f);
+        }
+
         // ---------- Power chips ----------
         // Short "who's aboard and what they do" chips above the car, so every
         // passenger power is visible while it is active.

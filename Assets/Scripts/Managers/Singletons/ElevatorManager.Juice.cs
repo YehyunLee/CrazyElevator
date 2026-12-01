@@ -159,6 +159,7 @@ namespace CrazyElevator.Managers
         // draws the car: the cabin camera rides inside it and must not wobble.
         void ApplyCarSquash(ref Vector3 carLocal, float dt)
         {
+            UpdateMotorSound();
             if (exteriorCar == null) return;
             if (!exteriorCarHomeScaleKnown)
             {
@@ -196,6 +197,17 @@ namespace CrazyElevator.Managers
             float bottom = exteriorCollisionCenterOffset.y - exteriorCollisionHalfSize.y
                 / Mathf.Max(.01f, Mathf.Abs(exteriorCarHomeScale.y) * parentScaleY);
             carLocal.y -= bottom * exteriorCarHomeScale.y * s.y;
+        }
+
+        // The motor hum follows this car's speed (live, unpaused travel only).
+        void UpdateMotorSound()
+        {
+            SfxManager sfx = SfxManager.Instance;
+            if (sfx == null || round == null) return;
+            bool live = phase == Phase.Moving && !paused && !MenuManager.IsOpen
+                && (Match == null || !Match.Paused) && !round.Finished;
+            float speed = live ? Mathf.Clamp01(ShaftRouteVelocity.magnitude / (maximumTravelSpeed * ShaftFloorHeight)) : 0f;
+            sfx.UpdateMotor(Seat, speed, live && boostHeld, railRiding, IsNpc ? .5f : 1f);
         }
 
         void AddCarSquashImpulse(Vector2 impulse)
@@ -380,6 +392,8 @@ namespace CrazyElevator.Managers
 
         int JuiceCount(int count) => Mathf.Max(0, Mathf.RoundToInt(count * juiceParticleAmount));
 
+        Color confettiTint = Color.clear;
+
         void EmitConfetti(Vector3 position, int count, float power)
         {
             if (!JuiceVisible) return;
@@ -398,7 +412,9 @@ namespace CrazyElevator.Managers
                     startLifetime = Random.Range(1.05f, 1.6f),
                     startSize = Random.Range(.32f, .58f),
                     rotation = Random.Range(0f, 360f),
-                    startColor = ConfettiColours[Random.Range(0, ConfettiColours.Length)]
+                    // Half the pieces take the delivered passenger's colour when known.
+                    startColor = confettiTint.a > 0f && i % 2 == 0 ? confettiTint
+                        : ConfettiColours[Random.Range(0, ConfettiColours.Length)]
                 };
                 confettiParticles.Emit(piece, 1);
             }
@@ -473,7 +489,8 @@ namespace CrazyElevator.Managers
             // Picking someone up calms the Boss a little (see ElevatorManager.Performance.cs).
             NudgeJobSecurity(.2f);
             AddCarSquashImpulse(new Vector2(1.1f, -1.3f));
-            EmitSparkles(CarTopWorld(), 7, new Color32(255, 232, 140, 255));
+            // Each passenger sparkles in their own colour as they hop aboard.
+            EmitSparkles(CarTopWorld(), 9, rider != null ? PassengerAbilityAccent(rider) : (Color)new Color32(255, 232, 140, 255));
             if (!IsNpc) SfxManager.Instance?.PlayPop(.42f);
         }
 

@@ -142,8 +142,8 @@ namespace CrazyElevator.Managers
                     && (SeatControls.ConfirmPressed || SeatControls.StartPressed))
                     introTime = IntroRevealStart;
                 if (!stampPlayed && introTime >= 1.12f) { stampPlayed = true; Play(stamp); }
-                float opening = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
-                SetDoors(EaseOut(opening));
+                // The intro is a 2D title sequence; the 3D doors simply start open.
+                SetDoors(1f);
                 if (introTime >= IntroRevealStart + IntroRevealDuration + .15f)
                 {
                     introTime = 0;
@@ -2363,7 +2363,9 @@ namespace CrazyElevator.Managers
 
         void PlayDeliveryReaction(Rider rider, OffboardResult result, int points)
         {
+            confettiTint = rider != null ? PassengerAbilityAccent(rider) : Color.clear;
             JuiceDelivery(result, points, deliveryCombo);
+            confettiTint = Color.clear;
             ApplyRivalryDelivery(rider, result, points);
             ApplyPerformanceDelivery(result, points);
             if (result == OffboardResult.WrongFloor)

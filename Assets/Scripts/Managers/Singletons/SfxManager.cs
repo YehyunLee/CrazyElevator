@@ -71,6 +71,7 @@ namespace CrazyElevator.Managers
 
         void LateUpdate()
         {
+            FadeIdleMotors();
             GameManager session = GameManager.Instance;
             ElevatorManager player = session != null ? session.Player : null;
             bool live = player != null && !MenuManager.IsOpen && !MenuManager.TutorialActive
@@ -116,6 +117,9 @@ namespace CrazyElevator.Managers
             if (pop != null) Destroy(pop);
             if (boostWhoosh != null) Destroy(boostWhoosh);
             if (splat != null) Destroy(splat);
+            if (startStinger != null) Destroy(startStinger);
+            if (laneSwish != null) Destroy(laneSwish);
+            if (motorLoop != null) Destroy(motorLoop);
             if (starBonk != null) Destroy(starBonk);
             foreach (AudioClip coin in comboCoins) if (coin != null) Destroy(coin);
         }
@@ -275,10 +279,17 @@ namespace CrazyElevator.Managers
             PlaySfx(worldLocked, .72f);
         }
 
+        // A mechanical clack-clack as the car switches between rail and track.
         internal void PlayTrackTurn()
         {
-            trackTurn ??= MotionCue("Track junction", .095f, 275f, 170f, 2.4f);
-            PlaySfx(trackTurn, .46f);
+            trackTurn ??= Synth("Track junction clack", .16f, (t, p) =>
+            {
+                float hit(float at) => t >= at ? Mathf.Exp(-(t - at) * 90f) : 0f;
+                float metal = Mathf.Sin(p(1350f)) * .35f + Noise(t) * .55f;
+                float thunk = Mathf.Sin(2f * Mathf.PI * 140f * t) * .6f;
+                return (metal * (hit(0f) + .7f * hit(.055f)) + thunk * Mathf.Exp(-t * 35f)) * .7f;
+            });
+            PlaySfx(trackTurn, .5f);
         }
 
         internal void PlayWarp()
@@ -300,7 +311,111 @@ namespace CrazyElevator.Managers
         internal void PlayMenuConfirm() => PlaySfx(menuConfirm, .58f);
         internal void PlayCharacterSelect() => PlaySfx(characterSelect, .42f);
         internal void PlayGuideStep() => PlaySfx(guideStep, .52f);
-        internal void PlayRoundStart() => PlaySfx(roundStart, .82f);
+        internal void PlayRoundStart()
+        {
+            PlaySfx(roundStart, .82f);
+            PlayStartStinger();
+        }
+
+        // START! fanfare: a bright rising brass-like chord with a whoosh.
+        AudioClip startStinger;
+        internal void PlayStartStinger()
+        {
+            startStinger ??= Synth("Start stinger", 1.1f, (t, p) =>
+            {
+                float[] notes = { 523.25f, 659.25f, 783.99f, 1046.5f };
+                float sum = 0f;
+                for (int i = 0; i < notes.Length; i++)
+                {
+                    float start = i * .06f;
+                    if (t < start) continue;
+                    float k = t - start;
+                    float f = notes[i];
+                    // Odd harmonics give a brassy edge.
+                    float tone = Mathf.Sin(2f * Mathf.PI * f * k) + .45f * Mathf.Sin(2f * Mathf.PI * f * 3f * k)
+                        + .22f * Mathf.Sin(2f * Mathf.PI * f * 5f * k);
+                    float envelope = Mathf.Min(1f, k / .015f) * Mathf.Exp(-k * 2.6f);
+                    sum += tone * envelope;
+                }
+                float whoosh = Noise(t) * Mathf.Exp(-t * 7f) * .3f * Mathf.Min(1f, t / .04f);
+                return sum * .13f + whoosh;
+            });
+            PlaySfx(startStinger, .7f);
+        }
+
+        // Quick swish when changing between the two centre lanes.
+        AudioClip laneSwish;
+        internal void PlayLaneSwish(float volume)
+        {
+            laneSwish ??= Synth("Lane swish", .2f, (t, p) =>
+            {
+                float progress = t / .2f;
+                return (Noise(t) * .5f + Mathf.Sin(p(380f + 900f * progress)) * .2f) * Mathf.Sin(progress * Mathf.PI);
+            });
+            PlaySfx(laneSwish, volume);
+        }
+
+        // ---------- Motor hum ----------
+        // One looping electric hum per car. Pitch and volume follow speed, and
+        // boosting adds a whine. Fades out if the car stops reporting (menus).
+        readonly AudioSource[] motorSources = new AudioSource[2];
+        readonly float[] motorUpdatedAt = { -10f, -10f };
+        AudioClip motorLoop;
+
+        internal void UpdateMotor(int seat, float speed01, bool boosting, bool rail, float loudness)
+        {
+            if (seat < 0 || seat >= motorSources.Length) return;
+            if (motorSources[seat] == null)
+            {
+                motorLoop ??= CreateMotorLoop();
+                var source = gameObject.AddComponent<AudioSource>();
+                source.clip = motorLoop;
+                source.loop = true;
+                source.playOnAwake = false;
+                source.spatialBlend = 0f;
+                source.volume = 0f;
+                source.Play();
+                motorSources[seat] = source;
+            }
+            AudioSource motor = motorSources[seat];
+            float target = speed01 <= .01f ? 0f : sfxVolume * loudness * (.05f + .16f * speed01 + (boosting ? .05f : 0f));
+            float pitch = .72f + .55f * speed01 + (boosting ? .18f : 0f) + (rail ? .06f : 0f);
+            float dt = Time.unscaledDeltaTime;
+            motor.volume = Mathf.MoveTowards(motor.volume, target, dt * .9f);
+            motor.pitch = Mathf.MoveTowards(motor.pitch, pitch, dt * 2.2f);
+            motorUpdatedAt[seat] = Time.unscaledTime;
+            if (!motor.isPlaying) motor.Play();
+        }
+
+        void FadeIdleMotors()
+        {
+            for (int i = 0; i < motorSources.Length; i++)
+            {
+                AudioSource motor = motorSources[i];
+                if (motor == null || Time.unscaledTime - motorUpdatedAt[i] < .15f) continue;
+                motor.volume = Mathf.MoveTowards(motor.volume, 0f, Time.unscaledDeltaTime * 1.5f);
+            }
+        }
+
+        // A seamless 2 s loop: every partial completes whole cycles.
+        static AudioClip CreateMotorLoop()
+        {
+            const int rate = 22050;
+            const float seconds = 2f;
+            var data = new float[Mathf.RoundToInt(rate * seconds)];
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)rate;
+                float wobble = 1f + .12f * Mathf.Sin(2f * Mathf.PI * 6f * t);
+                float hum = Mathf.Sin(2f * Mathf.PI * 82.5f * t) * .5f + Mathf.Sin(2f * Mathf.PI * 165f * t) * .28f
+                    + Mathf.Sin(2f * Mathf.PI * 247.5f * t) * .14f;
+                float whir = Mathf.Sin(2f * Mathf.PI * 660f * t) * .05f + Mathf.Sin(2f * Mathf.PI * 990f * t) * .03f;
+                data[i] = (hum * wobble + whir) * .45f;
+            }
+            AudioClip clip = AudioClip.Create("Elevator motor hum", data.Length, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
         internal void PlayCrashLayer() => PlaySfx(crashLayer, .45f);
         internal void PlayVines() => PlaySfx(vines, .68f);
         internal void PlayFairyShine() => PlaySfx(fairyShine, .50f);

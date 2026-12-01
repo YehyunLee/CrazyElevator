@@ -190,8 +190,10 @@ namespace CrazyElevator.Managers
                 abilityIntroVipDestinationRotation = abilityIntroVipDestination.rotation;
             }
             abilityIntroVipFigure.gameObject.SetActive(true);
-            abilityIntroVipFocus = abilityIntroVipFigure.position + abilityIntroVipWorld.up * 1.1f;
-            abilityIntroVipBounds = new Bounds(abilityIntroVipFocus, new Vector3(1.4f, 2.2f, 1.4f));
+            // Measure the real (now larger) passenger so the spotlight and ring fit it.
+            abilityIntroVipBounds = MeasureVipFigure(abilityIntroVipFigure,
+                new Bounds(abilityIntroVipFigure.position + abilityIntroVipWorld.up * 1.1f, new Vector3(1.4f, 2.2f, 1.4f)));
+            abilityIntroVipFocus = abilityIntroVipBounds.center;
 
             int textureWidth = Mathf.Clamp(Mathf.Max(1920, Screen.width), 1920, 2560);
             int textureHeight = Mathf.RoundToInt(textureWidth * 9f / 16f);
@@ -272,6 +274,21 @@ namespace CrazyElevator.Managers
             return texture;
         }
 
+        static Bounds MeasureVipFigure(Transform figure, Bounds fallback)
+        {
+            bool found = false;
+            Bounds bounds = fallback;
+            foreach (Renderer part in figure.GetComponentsInChildren<Renderer>())
+            {
+                if (!part.enabled || part is ParticleSystemRenderer || part.GetComponent<TextMesh>() != null
+                    || part.GetComponentInParent<PassengerPatienceBar>() != null
+                    || part.GetComponentInParent<PassengerSpeechBubble>() != null) continue;
+                if (!found) { bounds = part.bounds; found = true; }
+                else bounds.Encapsulate(part.bounds);
+            }
+            return bounds;
+        }
+
         void AnimateVipLocationShot(float time)
         {
             if (abilityIntroVipCamera == null || abilityIntroVipWorld == null
@@ -284,7 +301,10 @@ namespace CrazyElevator.Managers
                 + abilityIntroVipWorld.up * (exteriorDistance * .12f);
             abilityIntroVipCamera.transform.SetPositionAndRotation(cameraPosition,
                 Quaternion.LookRotation(abilityIntroVipFocus - cameraPosition, abilityIntroVipWorld.up));
-            abilityIntroVipCamera.fieldOfView = Mathf.Lerp(55f, 12f, zoom);
+            // Zoom until the VIP fills the spotlight hole (about 36% of the frame height).
+            float vipSize = Mathf.Max(abilityIntroVipBounds.size.y, abilityIntroVipBounds.size.x, .5f);
+            float fitFov = 2f * Mathf.Atan(vipSize / .36f * .5f / exteriorDistance) * Mathf.Rad2Deg;
+            abilityIntroVipCamera.fieldOfView = Mathf.Lerp(55f, Mathf.Clamp(fitFov, 6f, 50f), zoom);
             abilityIntroVipCamera.ResetProjectionMatrix();
             if (abilityIntroVipDestination != null)
                 abilityIntroVipDestination.rotation = Quaternion.LookRotation(
@@ -364,8 +384,8 @@ namespace CrazyElevator.Managers
             }
             if (minX != float.MaxValue)
             {
-                float diameter = Mathf.Clamp(Mathf.Max(maxX - minX, maxY - minY) * 1.3f + 24f,
-                    frame.height * .13f, frame.height * .48f);
+                float diameter = Mathf.Clamp(Mathf.Max(maxX - minX, maxY - minY) * 1.18f + 24f,
+                    frame.height * .13f, frame.height * .62f);
                 Rect ring = new Rect((minX + maxX - diameter) * .5f,
                     (minY + maxY - diameter) * .5f, diameter, diameter);
                 float pulse = 1f + Mathf.Sin(time * 4.5f) * .025f;

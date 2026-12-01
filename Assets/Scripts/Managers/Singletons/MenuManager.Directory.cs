@@ -248,6 +248,7 @@ namespace CrazyElevator.Managers
             directoryEntries.Clear();
             AddDimensionEntry(0, "OFFICE", "0.85 floors per second.");
             AddQuirkEntry(0, "SHAFT HAZARDS", "Monsters and tornadoes roam the shaft. Office hazards wake after 12 seconds.");
+            AddQuirkEntry(0, "SHAFT ITEMS", "In every 1v1 round, items pop up on floor rails and in the centre lanes. Coin: +25. Turbo: 4 s speed boost. Oil slick: spin-out. First car to touch one takes it.");
             AddQuirkEntry(0, "BUMPY RIDE", "Every elevator collision rattles riders in both cars. Two bumps: half pay. Three: they pull the emergency stop and rage-quit. Anger cools off over time; a Bouncer keeps riders calm.");
             AddPassengerEntry(0, "COURIER", "THE COURIER", "Needs two cabin spaces. An on-time delivery gives a 3-second Express speed boost.");
             AddPassengerEntry(0, "INTERVIEW", "THE INTERVIEWEE", "Short patience. Get them to the interview on time.");
