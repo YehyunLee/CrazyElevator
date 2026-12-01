@@ -127,7 +127,8 @@ namespace CrazyElevator.Managers
                 return menu != null
                     && (pauseOpen || menu.showingControllerInstructions
                         || menu.tutorialActive
-                            && menu.tutorialFinalePhase != TutorialFinalePhase.None
+                            && (menu.tutorialFinalePhase != TutorialFinalePhase.None
+                                || menu.tutorialPrologueActive)
                         || menu.roundPassengerIntroductionActive);
             }
         }

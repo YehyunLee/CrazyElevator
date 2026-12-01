@@ -986,6 +986,10 @@ namespace CrazyElevator.Managers
                 bool waiting = featuredVip || rider.Origin >= MinTravelFloor && rider.Origin <= MaxTravelFloor
                     && rider.Origin >= low - CrowdFloorRange
                     && rider.Origin <= high + CrowdFloorRange && round.IsQueuedAtStop(rider);
+                // The tutorial only needs the riders a docked car is boarding;
+                // the rest of the queue would pile up in front of the shafts.
+                if (waiting && !featuredVip && MenuManager.TutorialActive)
+                    waiting = TutorialBoardsFrom(this, rider) || TutorialBoardsFrom(rival, rider);
                 if (waiting || movingWithUfo)
                 {
                     if (figure == null || figure.Root == null)
@@ -1018,6 +1022,11 @@ namespace CrazyElevator.Managers
                 else if (figure.Root != null) figure.Root.gameObject.SetActive(false);
             }
         }
+
+        static bool TutorialBoardsFrom(ElevatorManager car, Rider rider)
+            => car != null && car.round != null && car.round.Floor == rider.Origin
+                && car.CurrentPassengers.Count < ElevatorRound.PracticePassengersPerSeat
+                && MenuManager.TutorialAllowsAutoBoarding(car);
 
         void ClearShaftCrowd()
         {

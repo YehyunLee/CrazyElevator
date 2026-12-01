@@ -722,10 +722,9 @@ namespace CrazyElevator.Managers
                 scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
                 offsetX = (Screen.width - 1440 * scale) / 2; offsetY = (Screen.height - 900 * scale) / 2;
                 GUI.matrix = Matrix4x4.identity;
-                // The backdrop fades away while the view zooms through the doors.
-                float zoomOut = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
-                Panel(new Rect(0, 0, Screen.width, Screen.height),
-                    new Color(.11f, .08f, .14f, 1f - Mathf.SmoothStep(0f, 1f, zoomOut)));
+                // Closed elevator doors behind the logo; they slide apart to reveal the game.
+                float reveal = EaseOut(Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration));
+                DrawIntroDoors(reveal);
                 GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
                 IntroOverlay();
                 GUI.matrix = Matrix4x4.identity;
@@ -2032,148 +2031,87 @@ namespace CrazyElevator.Managers
             Label(new Rect(x + 12, 80, 222, 24), "SCORE  " + HudScore + "  |  HAPPY  " + round.Happy, small);
         }
 
-        // The opening: a lift drops in on its cable and bounces, dings, slides its
-        // doors open on the CRAZY ELEVATOR logo, then the view zooms through the
-        // doors into the live game. Drawn in 1440x900 design space.
+        // Animate the opening title: the lift mark drops in and CRAZY stamps on.
         void IntroOverlay()
         {
-            float t = introTime;
-            Vector2 centre = new Vector2(720f, 430f);
-            float zoom = Mathf.Clamp01((t - IntroRevealStart) / IntroRevealDuration);
-            float zoomEase = zoom * zoom * zoom;
-            float alpha = 1f - Mathf.SmoothStep(.55f, 1f, zoom);
-            if (alpha <= 0f) return;
-            Matrix4x4 baseMatrix = GUI.matrix;
-            Color previous = GUI.color;
-            try
+            float logoProgress = EaseOut(Mathf.Clamp01((introTime - .18f) / 1.05f));
+            float logoY = Mathf.Lerp(-150, 328, logoProgress);
+            float stampProgress = Mathf.Clamp01((introTime - 1.12f) / .24f);
+            float wordAlpha = Mathf.Clamp01((introTime - 1.12f) / .18f);
+            float fade = 1 - Mathf.Clamp01((introTime - 2.48f) / .57f);
+            if (fade <= 0) return;
+            Color markColor = new Color(Teal.r, Teal.g, Teal.b, fade);
+            Panel(new Rect(650, logoY - 65, 140, 130), new Color(Ink.r, Ink.g, Ink.b, fade));
+            Panel(new Rect(659, logoY - 54, 58, 108), markColor);
+            Panel(new Rect(723, logoY - 54, 58, 108), markColor);
+            Panel(new Rect(669, logoY - 43, 102, 86), new Color(45 / 255f, 58 / 255f, 97 / 255f, fade));
+            // Draw the lift pictogram from primitives instead of relying on an
+            // emoji font, which is not bundled consistently in standalone builds.
+            Color cream = new Color(Cream.r, Cream.g, Cream.b, fade);
+            Panel(new Rect(718, logoY - 43, 4, 86), cream);
+            Panel(new Rect(684, logoY - 19, 13, 13), cream);
+            Panel(new Rect(682, logoY - 3, 17, 31), cream);
+            Panel(new Rect(743, logoY - 19, 13, 13), cream);
+            Panel(new Rect(741, logoY - 3, 17, 31), cream);
+            if (wordAlpha > 0)
             {
-                // Twinkling dots in the shaft behind the lift.
-                for (int i = 0; i < 40; i++)
-                {
-                    float x = Mathf.Repeat(Mathf.Sin(i * 12.9898f) * 43758.5453f, 1f) * 1440f;
-                    float y = Mathf.Repeat(Mathf.Sin(i * 78.233f) * 12543.12f, 1f) * 900f;
-                    float twinkle = .25f + .45f * Mathf.Abs(Mathf.Sin(t * 2.2f + i));
-                    IntroRound(new Rect(x, y, 5f, 5f), new Color(1f, .93f, .8f, twinkle * alpha), 2.5f);
-                }
-
-                // Zoom through the doors: everything scales up around the doorway.
-                float scaleUp = Mathf.Lerp(1f, 9f, zoomEase);
-                GUI.matrix = baseMatrix * Matrix4x4.TRS(centre, Quaternion.identity, Vector3.one * scaleUp)
-                    * Matrix4x4.Translate(-centre);
-
-                // The drop: from above the screen to the centre, with a springy bounce.
-                float drop = IntroBounce(Mathf.Clamp01((t - .1f) / .62f));
-                float carY = Mathf.Lerp(-420f, 0f, drop);
-                Rect car = new Rect(centre.x - 230f, centre.y - 250f + carY, 460f, 500f);
-                // Cable and a shadow that sharpens as the car lands.
-                IntroFill(new Rect(centre.x - 3f, -50f, 6f, car.y + 50f), new Color(.75f, .7f, .65f, alpha));
-                float land = Mathf.Clamp01(drop);
-                IntroRound(new Rect(centre.x - 200f * land, car.yMax + 26f, 400f * land, 26f),
-                    new Color(0f, 0f, 0f, .35f * land * alpha), 13f);
-
-                // Squash on landing.
-                float impact = t > .72f ? Mathf.Exp(-(t - .72f) * 9f) * Mathf.Sin((t - .72f) * 40f) : 0f;
-                Matrix4x4 carMatrix = GUI.matrix;
-                Vector2 feet = new Vector2(car.center.x, car.yMax);
-                GUI.matrix = carMatrix * Matrix4x4.TRS(feet, Quaternion.identity,
-                    new Vector3(1f + .05f * impact, 1f - .06f * impact, 1f)) * Matrix4x4.Translate(-feet);
-
-                // Car body: frame, roof light and floor dial.
-                IntroRound(new Rect(car.x - 12f, car.y - 12f, car.width + 24f, car.height + 24f), new Color(Ink.r, Ink.g, Ink.b, alpha), 28f);
-                IntroRound(car, new Color(Coral.r, Coral.g, Coral.b, alpha), 24f);
-                bool dinged = t >= IntroDingAt;
-                float lampPulse = dinged ? .6f + .4f * Mathf.Sin(t * 14f) : .25f;
-                IntroRound(new Rect(car.center.x - 22f, car.y + 12f, 44f, 26f), new Color(1f, .82f, .3f, alpha * lampPulse + .2f * alpha), 13f);
-
-                // Doorway: warm light and the logo, behind the sliding doors.
-                Rect doorway = new Rect(car.x + 34f, car.y + 56f, car.width - 68f, car.height - 80f);
-                IntroRound(doorway, new Color(1f, .9f, .72f, alpha), 10f);
-                DrawIntroLogo(doorway, t, alpha);
-                float open = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - .9f) / .4f));
-                float doorWidth = Mathf.Lerp(doorway.width * .5f, 10f, open);
-                Color doorColour = new Color(.55f, .42f, .62f, alpha);
-                IntroFill(new Rect(doorway.x, doorway.y, doorWidth, doorway.height), doorColour);
-                IntroFill(new Rect(doorway.xMax - doorWidth, doorway.y, doorWidth, doorway.height), doorColour);
-                IntroFill(new Rect(doorway.x + doorWidth - 3f, doorway.y, 3f, doorway.height), new Color(0f, 0f, 0f, .25f * alpha));
-                IntroFill(new Rect(doorway.xMax - doorWidth, doorway.y, 3f, doorway.height), new Color(0f, 0f, 0f, .25f * alpha));
-                GUI.matrix = carMatrix;
-            }
-            finally
-            {
-                GUI.matrix = baseMatrix;
-                GUI.color = previous;
+                Matrix4x4 oldMatrix = GUI.matrix;
+                Vector2 stampPivot = new Vector2(620, logoY - 86);
+                GUIUtility.RotateAroundPivot(-9f, stampPivot);
+                float stampScale = 1.22f - .22f * EaseOut(stampProgress);
+                GUIUtility.ScaleAroundPivot(new Vector2(stampScale, stampScale), stampPivot);
+                GUI.color = new Color(0, 0, 0, wordAlpha * fade * .45f);
+                DrawStampWord(430, logoY - 126);
+                GUI.color = new Color(1, 1, 1, wordAlpha * fade);
+                DrawStampWord(425, logoY - 132);
+                GUI.matrix = oldMatrix;
+                GUI.color = Color.white;
             }
         }
 
-        // CRAZY stamps in, then ELEVATOR pops letter by letter, with sparkles.
-        void DrawIntroLogo(Rect doorway, float t, float alpha)
+        // The intro backdrop: a pair of closed lift doors in a brass frame. During
+        // the reveal they slide apart (like the old curtains) onto the live game.
+        void DrawIntroDoors(float reveal)
         {
-            Vector2 centre = doorway.center;
-            float stamp = Mathf.Clamp01((t - 1.05f) / .22f);
-            if (stamp > 0f)
+            float w = Screen.width, h = Screen.height;
+            float half = w * .5f * (1f - reveal);
+            if (half <= .5f) return;
+            Color frame = new Color32(52, 40, 62, 255);
+            Color door = new Color32(196, 184, 206, 255);
+            Color panel = new Color32(214, 204, 222, 255);
+            Color brass = new Color32(218, 170, 69, 255);
+            Color seam = new Color32(40, 30, 50, 255);
+            float lintel = h * .085f * (1f - reveal);
+            for (int side = 0; side < 2; side++)
             {
-                float stampScale = Mathf.Lerp(1.6f, 1f, EaseOutBackIntro(stamp));
-                Vector2 pivot = new Vector2(centre.x, centre.y - 52f);
-                Matrix4x4 before = GUI.matrix;
-                GUI.matrix = before * Matrix4x4.TRS(pivot, Quaternion.Euler(0f, 0f, -7f), Vector3.one * stampScale)
-                    * Matrix4x4.Translate(-pivot);
-                var crazy = new GUIStyle(stampWord) { fontSize = 84 };
-                Color shadow = new Color(Ink.r, Ink.g, Ink.b, .35f * alpha * stamp);
-                IntroLabel(new Rect(pivot.x - 200f + 5f, pivot.y - 50f + 6f, 400f, 100f), "CRAZY", crazy, shadow);
-                IntroLabel(new Rect(pivot.x - 200f, pivot.y - 50f, 400f, 100f), "CRAZY", crazy,
-                    new Color(Coral.r, Coral.g, Coral.b, alpha * stamp));
-                GUI.matrix = before;
+                Rect leaf = side == 0 ? new Rect(0f, lintel, half, h - lintel) : new Rect(w - half, lintel, half, h - lintel);
+                Panel(leaf, door);
+                // A raised inner panel with a soft highlight and brushed lines.
+                float inset = Mathf.Min(leaf.width, w * .5f) * .1f;
+                Rect inner = new Rect(side == 0 ? leaf.xMax - w * .5f + inset : leaf.x + inset,
+                    leaf.y + h * .07f, w * .5f - inset * 2f, leaf.height - h * .14f);
+                Panel(inner, panel);
+                Panel(new Rect(inner.x, inner.y, inner.width, 4f), new Color(1f, 1f, 1f, .35f));
+                for (int line = 1; line < 6; line++)
+                    Panel(new Rect(inner.x + inner.width * line / 6f, inner.y + 10f, 2f, inner.height - 20f),
+                        new Color(1f, 1f, 1f, .12f));
+                // Brass edge strip and handle where the leaves meet.
+                float edgeX = side == 0 ? leaf.xMax - 10f : leaf.x;
+                Panel(new Rect(edgeX, leaf.y, 10f, leaf.height), brass);
+                Panel(new Rect(side == 0 ? edgeX - 26f : edgeX + 16f, h * .47f, 10f, h * .12f), brass);
             }
-            const string word = "ELEVATOR";
-            var letters = new GUIStyle(stampWord) { fontSize = 50 };
-            float spacing = 42f;
-            for (int i = 0; i < word.Length; i++)
-            {
-                float pop = Mathf.Clamp01((t - 1.25f - i * .06f) / .2f);
-                if (pop <= 0f) continue;
-                float lift = (1f - EaseOutBackIntro(pop)) * 30f + Mathf.Sin(t * 4f + i * .6f) * 3f;
-                Rect letter = new Rect(centre.x + (i - (word.Length - 1) * .5f) * spacing - 30f, centre.y + 26f - lift, 60f, 70f);
-                IntroLabel(new Rect(letter.x + 3f, letter.y + 4f, letter.width, letter.height), word[i].ToString(), letters,
-                    new Color(Ink.r, Ink.g, Ink.b, .3f * alpha * pop));
-                IntroLabel(letter, word[i].ToString(), letters, new Color(Ink.r, Ink.g, Ink.b, alpha * pop));
-            }
-            // Sparkles around the logo once it is complete.
-            float sparkle = Mathf.Clamp01((t - 1.75f) / .3f);
-            for (int i = 0; i < 6 && sparkle > 0f; i++)
-            {
-                float angle = t * 1.6f + i * Mathf.PI / 3f;
-                Vector2 p = centre + new Vector2(Mathf.Cos(angle) * 170f, Mathf.Sin(angle) * 120f);
-                float size = 8f + 5f * Mathf.Abs(Mathf.Sin(t * 5f + i));
-                IntroRound(new Rect(p.x - size * .5f, p.y - size * .5f, size, size),
-                    new Color(1f, .78f, .3f, alpha * sparkle), size * .5f);
-            }
+            Panel(new Rect(half - 2f, lintel, 4f, h - lintel), seam);
+            Panel(new Rect(w - half - 2f, lintel, 4f, h - lintel), seam);
+            if (lintel <= 1f) return;
+            // The frame above the doors, with a floor dial that lights on the ding.
+            Panel(new Rect(0f, 0f, w, lintel), frame);
+            Panel(new Rect(0f, lintel - 5f, w, 5f), brass);
+            float lamp = introTime >= IntroDingAt ? 1f : .35f;
+            float dial = lintel * .62f;
+            Rect dialRect = new Rect(w * .5f - dial, lintel * .19f, dial * 2f, dial);
+            GUI.DrawTexture(dialRect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
+                MenuPresentation.DisplayColor(new Color(brass.r, brass.g, brass.b, .5f + .5f * lamp)), 0f, dial * .5f);
         }
-
-        static float IntroBounce(float t)
-        {
-            const float n = 7.5625f, d = 2.75f;
-            if (t < 1f / d) return n * t * t;
-            if (t < 2f / d) { t -= 1.5f / d; return n * t * t + .75f; }
-            if (t < 2.5f / d) { t -= 2.25f / d; return n * t * t + .9375f; }
-            t -= 2.625f / d;
-            return n * t * t + .984375f;
-        }
-
-        static float EaseOutBackIntro(float t)
-        {
-            const float c1 = 1.70158f, c3 = c1 + 1f;
-            float u = t - 1f;
-            return 1f + c3 * u * u * u + c1 * u * u;
-        }
-
-        static void IntroFill(Rect rect, Color colour) => MenuPresentation.Paint(rect, colour);
-
-        static void IntroRound(Rect rect, Color colour, float radius)
-            => GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f,
-                MenuPresentation.DisplayColor(colour), 0f, Mathf.Min(radius, Mathf.Min(rect.width, rect.height) * .5f));
-
-        static void IntroLabel(Rect rect, string text, GUIStyle style, Color colour)
-            => MenuPresentation.Label(rect, new GUIContent(text), style, colour);
 
         // Draw the intro stamp at the given position.
         void DrawStampWord(float x, float y)

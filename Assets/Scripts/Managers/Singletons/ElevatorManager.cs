@@ -60,11 +60,11 @@ namespace CrazyElevator.Managers
             "FOREST ENTRY", "MOSS PATH", "MUSHROOM GROVE", "FAIRY GLEN", "ANCIENT ROOTS", "MOONLIT WOODS",
             "SPACEPORT", "ORBITAL DECK", "LUNAR BAY", "STAR STATION", "NEBULA LAB", "ASTEROID BELT"
         };
-        // Intro: a lift drops in and dings (0-0.8 s), its doors open on the logo
-        // (0.9-2.2 s), then the view zooms through the doors into the game.
-        const float IntroRevealStart = 2.25f;
-        const float IntroRevealDuration = .8f;
-        const float IntroDingAt = .72f;
+        // Intro: the logo drops and the CRAZY stamp smashes onto closed elevator
+        // doors (0-3 s); then the doors ding and slide open onto the game.
+        const float IntroRevealStart = 3.05f;
+        const float IntroRevealDuration = 1.15f;
+        const float IntroDingAt = IntroRevealStart;
         bool introDingPlayed;
         const float SessionFadeInSeconds = .7f;
         ElevatorRound round;

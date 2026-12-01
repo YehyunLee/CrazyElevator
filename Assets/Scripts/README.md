@@ -29,7 +29,7 @@ The tutorial tells its story as animated storybook scenes (`MenuManager.Tutorial
 
 Handling is tuned for responsiveness (`Player Elevator` → *Handling feel*). The car reaches cruise speed from rest in about 0.22 s (it used to take about 1.3 s) and brakes to a stop in about 0.2 s after release. Steering the other way reverses in about 0.16 s instead of coasting down first. Boost pushes 2.2 times harder and starts with the same snappy launch. Holding a direction at a landing leaves 0.1 s after boarding finishes. Glides into a stop are capped at 0.5 s, and speed lost to a collision eases back instead of snapping. Rust and other impairments still scale acceleration down.
 
-Startup intro (about 3 s; any confirm skips ahead): a coral lift drops in on its cable, bounces and dings. Its doors slide open on the CRAZY ELEVATOR logo (CRAZY stamps in, ELEVATOR pops letter by letter), and then the view zooms through the doors into the live game.
+Startup intro: the lift mark drops in and the CRAZY stamp smashes on, in front of closed elevator doors instead of a black screen. At about 3 s the doors ding and slide apart onto the live game. Any confirm skips ahead to the doors. During the tutorial story the match map and HUD stay hidden, and the tutorial shows waiting riders only while a docked car is boarding them.
 
 UI panels share one style that matches the title buttons: a coloured plaque with a drop shadow, an inset face and corner rivets (`MenuPresentation.Card` for light faces, `HudPlate` for dark HUD faces). There are no single-edge accent stripes. The tutorial plays on the same single shared screen as the match, with each player's card on their own side. It no longer teaches kicking, and its drop-offs hop out calmly.
 
