@@ -793,7 +793,7 @@ namespace CrazyElevator.Managers
             GUI.Label(new Rect(view.x, view.yMax - promptHeight, view.width, promptHeight),
                 "PRESS Y TO SKIP", skipHint);
             textStyle.fontSize = Mathf.Clamp(Mathf.RoundToInt(view.height * .022f), 14, 24);
-            string heading = showPlayer ? (IsNpc ? "CPU  ·  " : "PLAYER " + (Seat + 1) + "  ·  ") : "";
+            string heading = showPlayer ? ((IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active) ? "CPU  ·  " : "PLAYER " + (Seat + 1) + "  ·  ") : "";
             string name = abilityIntroKind == "VIP" ? "VIP" : abilityIntroKind == "GROUP" ? "THE TRIO" : abilityIntroKind == "ELDERLY" ? "GRANDMA"
                 : abilityIntroKind == "PREGNANT" ? "MOM + BABY" : abilityIntroKind == "CALM" ? "GRANDMA + BABY"
                 : abilityIntroKind;

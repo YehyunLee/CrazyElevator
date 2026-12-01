@@ -43,7 +43,7 @@ namespace CrazyElevator.Trailer
             UnityEngine.Random.InitState(cfg.seed);
             PlayerPrefs.SetInt("CrazyElevator.DimensionPool.Version", 1);
             PlayerPrefs.SetInt("CrazyElevator.DimensionPool.Mask", 1 << Mathf.Clamp(cfg.world, 0, 4));
-            PlayerPrefs.SetInt("CrazyElevator.AbilityCutaways.Enabled", 0);
+            PlayerPrefs.SetInt("CrazyElevator.AbilityCutaways.Enabled", cfg.cutaways ? 1 : 0);
             PlayerPrefs.Save();
             Directory.CreateDirectory(cfg.outDir);
             var go = new GameObject("Trailer Director");
@@ -112,6 +112,13 @@ namespace CrazyElevator.Trailer
         void LateUpdate()
         {
             if (finished) return;
+            if (cfg.startOn == "boot")
+            {
+                // Title / menu takes: no match needed, record from the first frame.
+                if (!capturing) BeginCapture();
+                LogBootFrame();
+                return;
+            }
             if (match == null || !match.enabled)
             {
                 match = FindAnyObjectByType<ElevatorMatch>();
@@ -123,9 +130,16 @@ namespace CrazyElevator.Trailer
             world = carA.sceneView.exteriorCar.parent;
             if (!capturing)
             {
-                if (!match.Running || match.DimensionRevealActive
-                    || MenuManager.RoundPassengerIntroductionActive) return;
-                if (!carA.CountdownPlaying && !carA.Traveling && !carA.AtStop) return;
+                if (cfg.startOn == "match")
+                {
+                    if (!match.Running) return;
+                }
+                else
+                {
+                    if (!match.Running || match.DimensionRevealActive
+                        || MenuManager.RoundPassengerIntroductionActive) return;
+                    if (!carA.CountdownPlaying && !carA.Traveling && !carA.AtStop) return;
+                }
                 BeginCapture();
             }
             TrackEvents();
@@ -146,7 +160,13 @@ namespace CrazyElevator.Trailer
             targetFrames = Mathf.CeilToInt(cfg.captureSeconds * cfg.fps);
             fromFrame = Mathf.Max(0, Mathf.RoundToInt(cfg.recordFrom * cfg.fps));
             toFrame = cfg.recordTo > 0f ? Mathf.RoundToInt(cfg.recordTo * cfg.fps) : int.MaxValue;
-            foreach (string name in cfg.rigs)
+            if (cfg.screen)
+            {
+                screenGrab = new ScreenGrab();
+                screenGrab.Setup(this);
+                Debug.Log("[Trailer] screen " + Screen.width + "x" + Screen.height);
+            }
+            foreach (string name in cfg.screen ? Array.Empty<string>() : cfg.rigs)
             {
                 Rig rig = CreateRig(name);
                 if (rig == null)
@@ -158,10 +178,13 @@ namespace CrazyElevator.Trailer
                 rigs.Add(rig);
                 rigByCamera[rig.Cam] = rig;
             }
-            lastCollisions = match.CollisionCount;
-            lastLoadA = carA.PassengerLoad; lastLoadB = carB.PassengerLoad;
-            lastHappyA = carA.HappyDeliveries; lastHappyB = carB.HappyDeliveries;
-            lastPointsA = carA.Points; lastPointsB = carB.Points;
+            if (match != null && carA != null && carB != null)
+            {
+                lastCollisions = match.CollisionCount;
+                lastLoadA = carA.PassengerLoad; lastLoadB = carB.PassengerLoad;
+                lastHappyA = carA.HappyDeliveries; lastHappyB = carB.HappyDeliveries;
+                lastPointsA = carA.Points; lastPointsB = carB.Points;
+            }
             Directory.CreateDirectory(Path.Combine(cfg.outDir, "sfx"));
             log.AppendLine("frame,left,collisions,timescale,"
                 + "ax,ay,avel,afloor,aload,apoints,ahappy,aphase,aboost,"
@@ -200,6 +223,7 @@ namespace CrazyElevator.Trailer
             while (true)
             {
                 yield return endOfFrame;
+                if (InWindow && screenGrab != null) screenGrab.Grab();
                 if (InWindow)
                 {
                     foreach (Rig rig in rigs) rig.Request();
@@ -259,6 +283,7 @@ namespace CrazyElevator.Trailer
             finished = true;
             capturing = false;
             foreach (Rig rig in rigs) rig.Close();
+            screenGrab?.Close();
             File.WriteAllText(Path.Combine(cfg.outDir, cfg.take + "_log.csv"), log.ToString());
             File.WriteAllText(Path.Combine(cfg.outDir, cfg.take + "_events.csv"), events.ToString());
             File.WriteAllText(Path.Combine(cfg.outDir, cfg.take + "_sfx.csv"), sfx.ToString());
@@ -267,6 +292,56 @@ namespace CrazyElevator.Trailer
                 frame, encodedFrames, fromFrame, cfg.fps, Time.realtimeSinceStartup - startRealtime, finishedAtFrame));
             Debug.Log("[Trailer] finished " + cfg.take);
             if (cfg.quitWhenDone) Application.Quit();
+        }
+
+        ScreenGrab screenGrab;
+        void LogBootFrame() => log.Append(frame).Append('\n');
+
+        // Records the finished window, HUD and menus included.
+        sealed class ScreenGrab
+        {
+            RenderTexture rt;
+            Process encoder;
+            Stream pipe;
+            byte[] bytes;
+            int w, h;
+
+            public void Setup(TrailerDirector d)
+            {
+                TrailerConfig c = d.cfg;
+                w = Screen.width; h = Screen.height;
+                rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                rt.Create();
+                bytes = new byte[w * h * 4];
+                string path = Path.Combine(c.outDir, c.take + "_screen.mp4");
+                string args = string.Format(Inv,
+                    "-hide_banner -loglevel error -y -f rawvideo -pix_fmt rgba -s {0}x{1} -r {2} -i - "
+                    + "-vf \"{5}scale={3}:{4}:flags=lanczos\" -c:v h264_videotoolbox -q:v {6} -pix_fmt yuv420p "
+                    + "-movflags +faststart \"{7}\"",
+                    w, h, c.fps, c.width, c.height, c.screenFlip ? "vflip," : "", c.quality, path);
+                encoder = Process.Start(new ProcessStartInfo(c.ffmpeg, args)
+                {
+                    UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true
+                });
+                pipe = encoder.StandardInput.BaseStream;
+            }
+
+            public void Grab()
+            {
+                if (Screen.width != w || Screen.height != h) Debug.LogWarning("[Trailer] screen size changed");
+                ScreenCapture.CaptureScreenshotIntoRenderTexture(rt);
+                var request = AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32);
+                request.WaitForCompletion();
+                if (!request.hasError) request.GetData<byte>().CopyTo(bytes);
+                pipe.Write(bytes, 0, bytes.Length);
+            }
+
+            public void Close()
+            {
+                try { pipe.Flush(); pipe.Close(); encoder.WaitForExit(300000); }
+                catch (Exception e) { Debug.LogException(e); }
+                rt.Release();
+            }
         }
 
         // ---------- Events, sound log and per-frame log ----------

@@ -27,6 +27,14 @@ namespace CrazyElevator.Trailer
         public string[] rigs = { "game" };
         public float quality = 72f;      // VideoToolbox constant quality (higher is better)
         public bool hideText = true;
+        // Screen mode: record the real window (HUD, menus, cards, cutaways) instead of trailer cameras.
+        public bool screen = false;
+        public bool screenFlip = true;
+        public string startOn = "countdown";   // "countdown", "match" (world reveal) or "boot" (title)
+        public bool title = false;             // boot into the title screen instead of a match
+        public bool cards = false;             // show the passenger cards before the round
+        public float cardSeconds = 6f;
+        public bool cutaways = false;          // passenger ability cutaways
         public bool vipIntro = false;
         public string ffmpeg = "/Users/yehyunlee/miniconda3/bin/ffmpeg";
         public bool quitWhenDone = true;

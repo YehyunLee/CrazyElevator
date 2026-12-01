@@ -228,7 +228,7 @@ namespace CrazyElevator.Managers
                 showControllerInstructionsOnLoad = false;
             }
 #endif
-            if (CrazyElevator.Trailer.TrailerHooks.Active)
+            if (CrazyElevator.Trailer.TrailerHooks.Active && !CrazyElevator.Trailer.TrailerHooks.Config.title)
             {
                 sessionReady = true;
                 IsOpen = false;

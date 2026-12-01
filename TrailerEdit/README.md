@@ -9,7 +9,8 @@ text, no voice and no camera footage: every frame is captured gameplay.
 | Path | What |
 | --- | --- |
 | `out/CrazyElevator_Trailer_1080p60.mp4` | The trailer (1920x1080, 60 fps, H.264 + AAC, -14 LUFS) |
-| `edl_v3.py` | Current cut list (team feedback: more gameplay view, a passenger roll call, passenger powers) |
+| `edl_v4.py` | **Current cut list** (store-page style): real gameplay with the HUD, passenger cards, ability cutaways, VIP, results, titles and the logo |
+| `edl_v3.py` | Earlier cut: gameplay view without HUD, passenger roll call |
 | `edl_final.py` | First cut list (v2), kept for comparison |
 | `captures/v2_*/` | The takes the trailer uses: one MP4 per camera, a per-frame log, events, sound log, sound clips |
 | `out/stills/`, `out/CrazyElevator_Trailer_stills.jpg` | Clean screenshots for itch.io, and a frame-every-1.5 s sheet of the cut |
@@ -72,11 +73,20 @@ and `tools/angles.py` and update the cut list.
 
 ```sh
 V=<python with numpy, opencv-python, soundfile, scipy, pyloudnorm>  # plus ffmpeg on PATH
-$V tools/mix.py edl_v3.py out/mix.wav                    # music + game sound effects, -14 LUFS
-$V tools/render.py edl_v3.py out/trailer.mp4 --audio out/mix.wav
-$V tools/render.py edl_v3.py out/preview.mp4 --preview --from 40 --to 50   # quick look
-$V tools/board.py edl_v3.py out/board.jpg                # storyboard of every shot
+$V tools/mix.py edl_v4.py out/mix.wav                    # music + game sound effects, -14 LUFS
+$V tools/render.py edl_v4.py out/trailer.mp4 --audio out/mix.wav
+$V tools/render.py edl_v4.py out/preview.mp4 --preview --from 40 --to 50   # quick look
+$V tools/board.py edl_v4.py out/board.jpg                # storyboard of every shot
 ```
 
 The music is the game's own `Crazy Elevator Main Theme V2.wav` (116 BPM).
 `tools/grid.py` fits its beat grid; the cut list places every cut and impact on it.
+
+## Screen takes (v4)
+
+`configs/ui_*.json` set `"screen": true`: the player opens a 1920x1080 borderless window and records
+the finished screen, so the HUD, world roulette, passenger cards (`"cards": true`), ability cutaways
+(`"cutaways": true`), the VIP reveal (`"vipIntro": true`) and the results screen all appear exactly as
+players see them. Both seats are labelled as players, not CPU. Titles are drawn by `tools/titles.py`
+in the game's LemonMilk font and palette; `tools/endcard.py` builds the logo end card from the title
+screen (`python tools/endcard.py <menu_frame.png> captures/endcard/endcard_endcard.mp4 6`).

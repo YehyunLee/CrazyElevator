@@ -23,7 +23,7 @@ namespace CrazyElevator.Managers
         readonly List<string> roundPassengerKinds = new List<string>();
         const float RoundPassengerSkipDelay = .7f;
         // Cards advance on their own after this long; confirm skips ahead sooner.
-        const float RoundPassengerAutoAdvanceSeconds = 6f;
+        static float RoundPassengerAutoAdvanceSeconds => CrazyElevator.Trailer.TrailerHooks.Active ? CrazyElevator.Trailer.TrailerHooks.Config.cardSeconds : 6f;
         // Passenger types already shown this session are not shown again before
         // later rounds or rematches. Restarting the game shows them all again.
         static readonly HashSet<string> introducedRoundPassengerKinds = new HashSet<string>();
@@ -738,7 +738,8 @@ namespace CrazyElevator.Managers
         }
 
         bool HasRoundPassengerViewer(int seat) =>
-            roundPassengerActors[seat] != null && !roundPassengerActors[seat].IsNpc;
+            roundPassengerActors[seat] != null && (!roundPassengerActors[seat].IsNpc
+                || CrazyElevator.Trailer.TrailerHooks.Active && CrazyElevator.Trailer.TrailerHooks.Config.cards);
 
         void UpdateTutorialFinale()
         {

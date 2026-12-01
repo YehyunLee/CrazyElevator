@@ -1,0 +1,20 @@
+{
+ "fps": 60,
+ "width": 1920,
+ "height": 1080,
+ "quality": 80,
+ "screen": true,
+ "screenFlip": false,
+ "take": "ui_w1",
+ "outDir": "captures/ui_w1",
+ "world": 1,
+ "round": 3,
+ "seed": 102,
+ "startOn": "match",
+ "cards": true,
+ "cardSeconds": 4.0,
+ "cutaways": true,
+ "vipIntro": true,
+ "captureSeconds": 175,
+ "postRollSeconds": 10
+}

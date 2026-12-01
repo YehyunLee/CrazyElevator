@@ -497,7 +497,7 @@ namespace CrazyElevator.Match
                     Game trailer = lead > 0 ? Rival : player;
                     leader.PraiseEmployeeOfTheMonth();
                     trailer.GrantSecondChance();
-                    eventMessage = "PERFORMANCE REVIEW: " + (trailer.IsNpc ? "CPU" : "P" + (trailer.Seat + 1))
+                    eventMessage = "PERFORMANCE REVIEW: " + (trailer.IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active ? "CPU" : "P" + (trailer.Seat + 1))
                         + " GETS A SECOND CHANCE!";
                 }
                 eventMessageTime = 3.5f;
@@ -2089,7 +2089,7 @@ namespace CrazyElevator.Match
             MenuPresentation.HudPlate(plate, Color.Lerp(accent, MenuPresentation.Brass, pulse));
             DrawScoreLeadGlow(plate, seat, accent);
             DrawHudLabel(new Rect(plate.x, plate.y + (SharedShaftView ? 2f : 5f) * scale, plate.width, 16f * scale),
-                (actor.IsNpc ? "CPU" : "P" + (seat + 1))
+                (actor.IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active ? "CPU" : "P" + (seat + 1))
                     + (SharedShaftView ? "  ·  F" + CurrentFloorNumber(actor) : " SCORE"), tileCaption, accent);
 
             Rect number = new Rect(plate.x + 6f * scale, plate.y + (SharedShaftView ? 14f : 19f) * scale,
@@ -2225,7 +2225,7 @@ namespace CrazyElevator.Match
                     suspense, MenuPresentation.Brass);
 
                 // The promotion story: the match winner is promoted, the loser fired.
-                string winnerName = winner == 1 && Rival.IsNpc ? "THE CPU" : "PLAYER " + (winner + 1);
+                string winnerName = winner == 1 && Rival.IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active ? "THE CPU" : "PLAYER " + (winner + 1);
                 string headline = winner < 0 ? matchFinished ? "MATCH TIED" : "IT’S A DRAW"
                     : winnerName + (matchFinished ? " IS PROMOTED!" : " WINS THE ROUND");
                 var headlineStyle = new GUIStyle(resultWinner);
@@ -2364,7 +2364,7 @@ namespace CrazyElevator.Match
             DrawRevealScoreCard(new Rect(220, 292, 488, 300), "PLAYER 1", player, player.Points,
                 session != null ? session.PlayerOneWins : 0, MenuPresentation.Coral, winner == 0, winner >= 0 && winner != 0,
                 reveal, count, time, matchFinished);
-            DrawRevealScoreCard(new Rect(732, 292, 488, 300), Rival.IsNpc ? "CPU" : "PLAYER 2", Rival, Rival.Points,
+            DrawRevealScoreCard(new Rect(732, 292, 488, 300), Rival.IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active ? "CPU" : "PLAYER 2", Rival, Rival.Points,
                 session != null ? session.PlayerTwoWins : 0, MenuPresentation.Teal, winner == 1, winner >= 0 && winner != 1,
                 reveal, count, time, matchFinished);
             // Drawn after the cards so the lifted winner card never covers it.

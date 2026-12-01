@@ -2681,7 +2681,7 @@ namespace CrazyElevator.Managers
                 + Mathf.Max(.45f, SpeedLimit * .28f);
             travelVelocity = direction * Mathf.Min(SpeedLimit, boostedSpeed);
             routeBoostPulse = 1f;
-            notice = IsNpc ? "CPU CAUGHT THE EXPRESS LINE" : "EXPRESS LINE! FREE SPEED BURST";
+            notice = (IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active) ? "CPU CAUGHT THE EXPRESS LINE" : "EXPRESS LINE! FREE SPEED BURST";
             Play(chime, .95f);
         }
 

@@ -31,7 +31,7 @@ namespace CrazyElevator.Trailer.EditorTools
                 PlayerSettings.SetApplicationIdentifier(target, "com.crazyelevator.trailercapture");
                 PlayerSettings.SetScriptingBackend(target, ScriptingImplementation.Mono2x);
                 PlayerSettings.runInBackground = true;
-                PlayerSettings.macRetinaSupport = false;
+                PlayerSettings.macRetinaSupport = true;  // a 960x540 window is 1920x1080 pixels on Retina
                 PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
                 PlayerSettings.defaultScreenWidth = 960;
                 PlayerSettings.defaultScreenHeight = 540;

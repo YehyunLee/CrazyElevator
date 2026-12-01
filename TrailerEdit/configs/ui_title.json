@@ -1,0 +1,16 @@
+{
+ "fps": 60,
+ "width": 1920,
+ "height": 1080,
+ "quality": 80,
+ "screen": true,
+ "screenFlip": false,
+ "take": "ui_title",
+ "outDir": "captures/ui_title",
+ "world": 0,
+ "round": 1,
+ "seed": 100,
+ "startOn": "boot",
+ "title": true,
+ "captureSeconds": 12
+}

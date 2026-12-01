@@ -160,7 +160,7 @@ def main():
             name = r['clip']
             if name in mute:
                 continue
-            g = CLIP_GAIN.get(name, DEFAULT_GAIN) * gain_shot * float(r['volume']) / .65
+            g = {**CLIP_GAIN, **getattr(edl, 'CLIP_GAIN', {})}.get(name, DEFAULT_GAIN) * gain_shot * float(r['volume']) / .65
             if g <= 0:
                 continue
             t = t0 + (f - src0) / (FPS * speed)

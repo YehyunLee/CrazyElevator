@@ -265,6 +265,11 @@ def shot_frames(shot, nxt, prev, n, w, h, beats):
             dy += sgn * h * .35 * ease_in(p)
         if tail == 'zoom' and frames_left < 6:
             kz *= 1 + .45 * ease_in(1 - frames_left / 6)
+        if shot.get('mask'):  # paint over source UI bits (e.g. "press Y to skip"), in source pixels
+            img = img.copy()
+            sx, sy = img.shape[1] / 1920, img.shape[0] / 1080
+            for (x0, y0, x1, y1) in shot['mask']:
+                img[int(y0 * sy):int(y1 * sy), int(x0 * sx):int(x1 * sx)] = 0
         img = zoom(img, kz, centre[0], centre[1], dx, dy, rot)
         # blur for whips and zooms
         if head in ('whip_l', 'whip_r') and k < 7:
@@ -312,6 +317,8 @@ def main():
     beats = list(getattr(edl, 'BEATS', []))
     w, h = (960, 540) if args.preview else (1920, 1080)
     grade = Grade(w, h, **getattr(edl, 'GRADE', {}))
+    from titles import Titles
+    titles = Titles(getattr(edl, 'TITLES', []), w, h)
     t_from = args.t_from if args.t_from is not None else 0.0
     t_to = args.t_to if args.t_to is not None else end
     cmd = [FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'bgr24',
@@ -338,7 +345,8 @@ def main():
             f = start + k
             if f < t_from * FPS or f >= t_to * FPS:
                 continue
-            enc.stdin.write(grade(img).tobytes())
+            img = img if shot.get('nograde') else grade(img)
+            enc.stdin.write(titles.apply(img if img.flags.writeable else img.copy(), f / FPS).tobytes())
             written += 1
         print(f"shot {i:02d} {shot['t']:6.2f}s {shot.get('take', 'grid')}/{shot.get('rig', '')} {n} frames", flush=True)
     enc.stdin.close()
