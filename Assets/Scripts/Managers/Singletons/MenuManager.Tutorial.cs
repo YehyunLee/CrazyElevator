@@ -13,8 +13,6 @@ namespace CrazyElevator.Managers
         const int OppositeMovementStep = 10;
         const float TutorialCardTravelSeconds = .18f;
         const float TutorialPracticeSeconds = 1.25f;
-        const float TutorialStoryLineSeconds = 2.8f;
-        const float TutorialStoryFadeSeconds = .6f;
         const float TutorialHandoffFadeSeconds = .8f;
         const float TutorialCountdownSeconds = 3f;
         int tutorialCollisionSeat = -1;
@@ -36,11 +34,6 @@ namespace CrazyElevator.Managers
             { "COURIER", "INTERVIEW", "HUNTER", "PREGNANT", "BOSS", "GROUP", "BOUNCER", "ELDERLY", "HANDYMAN", "DIVER" };
         static readonly string[] TutorialCharacterNames =
             { "COURIER", "INTERVIEW CANDIDATE", "HUNTER", "MOM + BABY", "BOSS", "THE TRIO", "BOUNCER", "GRANDMA", "HANDYMAN", "DIVER" };
-        static readonly string[] TutorialStoryLines =
-        {
-            "DELIVER PASSENGERS FOR POINTS.",
-            "OUTSCORE YOUR RIVAL TO WIN THE ROUND."
-        };
         enum TutorialCardMotion
         {
             Hidden,
@@ -111,6 +104,9 @@ namespace CrazyElevator.Managers
         readonly float[] tutorialCompletionTimes = new float[2];
         // How long the current step's card has been fully on screen.
         readonly float[] tutorialStepSettledTimes = new float[2];
+        // When each player last finished a step, for the "NICE!" stamp.
+        readonly float[] tutorialCelebratedAt = { -10f, -10f };
+        readonly int[] tutorialStepsCompleted = new int[2];
         const float TutorialInfoCardSeconds = 1.8f;
         readonly bool[] tutorialResumeActorOnCardSettled = new bool[2];
         readonly int[] tutorialKickBaseline = new int[2];
@@ -205,6 +201,7 @@ namespace CrazyElevator.Managers
             tutorialFinalePhase = TutorialFinalePhase.None;
             tutorialFinaleTimer = 0f;
             tutorialStoryIndex = 0;
+            tutorialPrologueActive = false;
             tutorialGame = null;
             tutorialActors[0] = tutorialActors[1] = null;
             InitializeTutorialActors();
@@ -251,9 +248,11 @@ namespace CrazyElevator.Managers
                 tutorialLateralGoalsReached[i] = 0;
                 tutorialLastLateralX[i] = actor != null ? actor.RouteLateralX : 0f;
                 tutorialRejoinedShaft[i] = false;
+                tutorialStepsCompleted[i] = 0;
+                tutorialCelebratedAt[i] = -10f;
                 tutorialBoostCompleted[i] = false;
                 tutorialStopCompleted[i] = false;
-                if (actor != null && tutorialIntroReady)
+                if (actor != null && tutorialIntroReady && !tutorialPrologueActive)
                 {
                     tutorialCardMotions[i] = TutorialCardMotion.Entering;
                     tutorialCardMotionTimes[i] = 0f;
@@ -313,6 +312,16 @@ namespace CrazyElevator.Managers
                 PauseTutorialGame();
                 menuFadeAlpha = 0f;
                 tutorialIntroReady = true;
+                // The animated story prologue plays before the practice cards.
+                tutorialPrologueActive = true;
+                BeginTutorialStory(PrologueScenes);
+                return;
+            }
+
+            if (tutorialPrologueActive)
+            {
+                if (!UpdateTutorialStory()) return;
+                tutorialPrologueActive = false;
                 for (int i = 0; i < tutorialActors.Length; i++)
                 {
                     if (tutorialActors[i] == null) continue;
@@ -489,6 +498,9 @@ namespace CrazyElevator.Managers
         {
             ElevatorManager actor = tutorialActors[index];
             int step = tutorialSteps[index];
+            tutorialCelebratedAt[index] = Time.unscaledTime;
+            tutorialStepsCompleted[index]++;
+            actor.CelebrateTutorialStep(tutorialStepsCompleted[index]);
             int nextStep = step + 1;
             if (step == 3)
                 nextStep = OppositeMovementStep;
@@ -709,6 +721,7 @@ namespace CrazyElevator.Managers
                 return;
             }
             tutorialFinalePhase = TutorialFinalePhase.Story;
+            BeginTutorialStory(EpilogueScenes);
         }
 
         bool PassengerGalleryNextPressed()
@@ -741,12 +754,10 @@ namespace CrazyElevator.Managers
                     if (tutorialCollisionHitConfirmed && tutorialFinaleTimer >= 1.2f) AdvanceTutorialCollision();
                     break;
                 case TutorialFinalePhase.Story:
-                    if (tutorialFinaleTimer >= TutorialStoryLineSeconds)
+                    if (UpdateTutorialStory())
                     {
-                        tutorialStoryIndex++;
                         tutorialFinaleTimer = 0f;
-                        if (tutorialStoryIndex >= TutorialStoryLines.Length)
-                            tutorialFinalePhase = TutorialFinalePhase.FadeToControls;
+                        tutorialFinalePhase = TutorialFinalePhase.FadeToControls;
                     }
                     break;
                 case TutorialFinalePhase.FadeToControls:
@@ -978,6 +989,11 @@ namespace CrazyElevator.Managers
             // Do not let the tutorial card appear over the intro animation.
             if (!tutorialIntroReady)
                 return;
+            if (tutorialPrologueActive)
+            {
+                DrawTutorialStory(new Rect(0f, 0f, Screen.width, Screen.height));
+                return;
+            }
 
             if (tutorialGame != null && tutorialGame.Match != null && tutorialActors[1] != null)
             {
@@ -1050,7 +1066,12 @@ namespace CrazyElevator.Managers
                 if (step == LateralTravelStep && motion == TutorialCardMotion.Settled)
                     DrawTutorialLateralGuide(view, index, top);
 
-                DrawTutorialActionCard(card, step, index, collision, accent);
+                // Cards pop in with a little overshoot; finished steps get a stamp.
+                float pop = motion == TutorialCardMotion.Entering ? EaseOutBack01(entrance)
+                    : motion == TutorialCardMotion.Exiting ? 1f - .08f * entrance : 1f;
+                StoryTransform(card.center, 0f, Vector2.one * Mathf.LerpUnclamped(.86f, 1f, pop),
+                    () => DrawTutorialActionCard(card, step, index, collision, accent));
+                DrawTutorialNiceStamp(card, index, accent);
             }
             finally
             {
@@ -1058,6 +1079,25 @@ namespace CrazyElevator.Managers
                 GUI.color = previousColor;
                 GUI.contentColor = previousContent;
             }
+        }
+
+        void DrawTutorialNiceStamp(Rect card, int index, Color accent)
+        {
+            float age = Time.unscaledTime - tutorialCelebratedAt[index];
+            if (age < 0f || age > .9f) return;
+            float pop = EaseOutBack01(Mathf.Clamp01(age / .22f));
+            float alpha = 1f - Mathf.Clamp01((age - .6f) / .3f);
+            Vector2 at = new Vector2(card.xMax - 40f, card.yMax - 6f);
+            Color previous = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            StoryTransform(at, -10f, Vector2.one * Mathf.LerpUnclamped(1.8f, 1f, pop), () =>
+            {
+                Rect stamp = new Rect(at.x - 62f, at.y - 21f, 124f, 42f);
+                StoryRound(new Rect(stamp.x - 3f, stamp.y - 3f, stamp.width + 6f, stamp.height + 6f), MenuPresentation.Ink, 12f);
+                StoryRound(stamp, StoryGold, 10f);
+                DrawTutorialText(stamp, "NICE!", cardTitle, 24, MenuPresentation.Ink);
+            });
+            GUI.color = previous;
         }
 
         void DrawTutorialActionCard(Rect card, int step, int index, bool collision, Color accent)
@@ -1426,7 +1466,7 @@ namespace CrazyElevator.Managers
             float scale = MenuPresentation.GameplayHudScale(view.width, view.height);
             float maxTitleWidth = view.width * .82f;
             cardTitle.fontSize = Mathf.Max(1, Mathf.RoundToInt(70f * scale));
-            float measuredWidth = cardTitle.CalcSize(new GUIContent("TUTORIAL")).x;
+            float measuredWidth = cardTitle.CalcSize(new GUIContent("PRACTICE SHIFT")).x;
             if (measuredWidth > maxTitleWidth)
                 cardTitle.fontSize = Mathf.Max(1,
                     Mathf.FloorToInt(cardTitle.fontSize * maxTitleWidth / measuredWidth));
@@ -1434,7 +1474,7 @@ namespace CrazyElevator.Managers
             cardTitle.normal.textColor = MenuColor(new Color(Cream.r, Cream.g, Cream.b, alpha));
             GUI.Label(new Rect(30f * scale, (view.height - 120f * scale) * .5f,
                     view.width - 60f * scale, 120f * scale),
-                "TUTORIAL", cardTitle);
+                "PRACTICE SHIFT", cardTitle);
             cardTitle.fontSize = previousFontSize;
             cardTitle.alignment = previousAlignment;
             cardTitle.normal.textColor = previousTextColor;
@@ -1475,7 +1515,7 @@ namespace CrazyElevator.Managers
             }
             if (tutorialFinalePhase == TutorialFinalePhase.Story)
             {
-                DrawTutorialStoryForView(new Rect(0f, 0f, Screen.width, Screen.height));
+                DrawTutorialStory(new Rect(0f, 0f, Screen.width, Screen.height));
                 return;
             }
 
@@ -1489,7 +1529,15 @@ namespace CrazyElevator.Managers
 
             if (tutorialFinalePhase != TutorialFinalePhase.Countdown) return;
             Panel(new Rect(0f, 0f, Screen.width, Screen.height), Color.black);
-            string countdown = (3 - Mathf.FloorToInt(tutorialFinaleTimer)).ToString();
+            int countdownNumber = Mathf.Max(1, 3 - Mathf.FloorToInt(tutorialFinaleTimer));
+            string countdown = countdownNumber.ToString();
+            // Each number punches in big and settles.
+            float tick = tutorialFinaleTimer - Mathf.Floor(tutorialFinaleTimer);
+            Vector2 countdownCentre = new Vector2(Screen.width * .5f, Screen.height * .47f);
+            Matrix4x4 countdownMatrix = GUI.matrix;
+            GUI.matrix = countdownMatrix * Matrix4x4.TRS(countdownCentre, Quaternion.identity,
+                Vector3.one * Mathf.LerpUnclamped(1.7f, 1f, EaseOutBack01(Mathf.Clamp01(tick / .28f))))
+                * Matrix4x4.Translate(-countdownCentre);
             int previousCountdownFontSize = title.fontSize;
             TextAnchor previousCountdownAlignment = title.alignment;
             Color previousCountdownTextColor = title.normal.textColor;
@@ -1498,6 +1546,7 @@ namespace CrazyElevator.Managers
             title.normal.textColor = MenuColor(Cream);
             GUI.Label(new Rect(0f, Screen.height * .34f, Screen.width, Screen.height * .26f),
                 countdown, title);
+            GUI.matrix = countdownMatrix;
             title.fontSize = previousCountdownFontSize;
             title.alignment = previousCountdownAlignment;
             title.normal.textColor = previousCountdownTextColor;
@@ -1588,34 +1637,5 @@ namespace CrazyElevator.Managers
             GUIUtility.ScaleAroundPivot(Vector2.one * scale, GUI.matrix.MultiplyPoint3x4(pivot));
         }
 
-        void DrawTutorialStoryForView(Rect view)
-        {
-            Panel(view, new Color(0f, 0f, 0f, .8f));
-            float fadeIn = Mathf.SmoothStep(0f, 1f,
-                Mathf.Clamp01(tutorialFinaleTimer / TutorialStoryFadeSeconds));
-            float fadeOut = Mathf.SmoothStep(0f, 1f,
-                Mathf.Clamp01((TutorialStoryLineSeconds - tutorialFinaleTimer)
-                    / TutorialStoryFadeSeconds));
-            float alpha = Mathf.Min(fadeIn, fadeOut);
-            Matrix4x4 previousMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.Translate(new Vector3(view.x, view.y, 0f));
-            int previousFontSize = cardTitle.fontSize;
-            TextAnchor previousAlignment = cardTitle.alignment;
-            bool previousWordWrap = cardTitle.wordWrap;
-            Color previousTextColor = cardTitle.normal.textColor;
-            cardTitle.fontSize = Mathf.Clamp(Mathf.RoundToInt(view.width * .072f), 26, 58);
-            cardTitle.alignment = TextAnchor.MiddleCenter;
-            cardTitle.wordWrap = true;
-            cardTitle.normal.textColor = MenuColor(new Color(Cream.r, Cream.g, Cream.b, alpha));
-            float slideIn = Mathf.Lerp(30f, 0f, fadeIn);
-            float slideOut = Mathf.Lerp(-30f, 0f, fadeOut);
-            GUI.Label(new Rect(24f, view.height * .34f + slideIn + slideOut,
-                view.width - 48f, view.height * .34f), TutorialStoryLines[tutorialStoryIndex], cardTitle);
-            cardTitle.fontSize = previousFontSize;
-            cardTitle.alignment = previousAlignment;
-            cardTitle.wordWrap = previousWordWrap;
-            cardTitle.normal.textColor = previousTextColor;
-            GUI.matrix = previousMatrix;
-        }
     }
 }

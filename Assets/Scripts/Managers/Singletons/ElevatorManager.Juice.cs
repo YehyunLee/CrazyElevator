@@ -492,6 +492,14 @@ namespace CrazyElevator.Managers
             }
         }
 
+        // A finished tutorial step: a little confetti pop on the car and a rising chime.
+        internal void CelebrateTutorialStep(int completedSteps)
+        {
+            EmitConfetti(CarTopWorld(), 16, .75f);
+            AddCarSquashImpulse(new Vector2(-1.2f, 1.8f));
+            if (!IsNpc) SfxManager.Instance?.PlayComboCoin(Mathf.Clamp(completedSteps, 1, 8), .5f);
+        }
+
         // ---------- Shared camera: off-screen objective pointers ----------
         internal void DrawSharedEdgePointer(Rect view, Vector3 worldPoint, string label, bool vip)
         {
