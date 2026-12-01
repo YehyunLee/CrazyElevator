@@ -170,6 +170,8 @@ def main():
                 continue
             path = CAPTURES / take / r['file'] if r['file'] else None
             swap = getattr(edl, 'CLIP_REPLACE', {}).get(name)
+            if callable(swap):  # a sound chosen per take (e.g. per world)
+                swap = swap(take)
             if swap:  # a designed sound in place of the game's clip
                 path = ROOT / swap
             if path is None or not path.exists():

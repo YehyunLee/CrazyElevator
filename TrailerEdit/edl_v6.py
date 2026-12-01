@@ -9,7 +9,7 @@ Rules for this cut (team feedback on v4):
     style of the game's logo (cream face, extruded shadow).
 Music: the game's main theme (116 BPM).
 """
-import sys, pathlib
+import re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).parent / 'tools'))
 from edl_lib import shot, intro, a, b
 
@@ -129,16 +129,29 @@ TITLES = [
 ]
 MUSIC = {'file': str(pathlib.Path(__file__).resolve().parents[1] / 'Assets/Audio/Crazy Elevator Main Theme V2.wav'),
          'offset': 0.0, 'gain': 1.0, 'automation': [(b(52) + .05, b(52) + .65, 1.0, 0.0)]}
-CLIP_GAIN = {'Round Start': .9, 'Start stinger': .6, 'Final Seconds': .6, 'Guide Step': 0., 'Elevator track collision': .75}
-# every collision uses the designed impact (sfx_design/, made by tools/impact.py) under the game's own crash cue
-CLIP_REPLACE = {'Elevator track collision': 'sfx_design/impact_small.wav'}
+CLIP_GAIN = {'Round Start': .9, 'Start stinger': .6, 'Final Seconds': .6, 'Guide Step': 0., 'Elevator track collision': .75,
+             'Collision Layer': 0.}
+# each world has its own crash sound (sfx_design/options/, made by tools/impact_options.py)
+WORLD_HIT = {0: 'elevator', 1: 'cartoon', 2: 'cinema', 3: 'metal', 4: 'arcade'}  # office, candy, underwater, forest, space
+
+
+def hit(world, kind):
+    return f'sfx_design/options/{WORLD_HIT[world]}/{kind}.wav'
+
+
+def take_world(take):
+    m = re.search(r'_w(\d)', take)
+    return int(m.group(1)) if m else 3 if 'forest' in take else 0
+
+
+CLIP_REPLACE = {'Elevator track collision': lambda take: hit(take_world(take), 'small')}
 EXTRA_SFX = [
     (intro(4) + .02, 'Juice pop', .6), (intro(8) + .06, 'Juice pop', .6),
     (intro(26), 'Countdown 3', .9), (intro(28), 'Countdown 2', .9), (intro(30), 'Countdown 1', .9),
     (a(24) + .05, 'Juice pop', .6), (a(28), 'Juice pop', .5), (a(32), 'Juice pop', .5), (a(36), 'Juice pop', .5),
-    (b(0) - .5, 'sfx_design/impact_riser.wav', .9), (b(0), 'sfx_design/impact_big.wav', 1.0), (b(0), 'Collision Layer', 1.3),
+    (b(0) - .5, hit(3, 'riser'), .9), (b(0), hit(3, 'big'), 1.0),  # the drop crash is in the forest
     (b(14) + .05, 'Juice pop', .7),
-    (66.65 + .10, 'sfx_design/impact_small.wav', .6), (66.65 + .10, 'Collision Layer', .6), (66.65 + .45, 'Juice boing', .8),
+    (66.65 + .10, hit(0, 'small'), .6), (66.65 + .45, 'Juice boing', .8),
     (END - .75, 'Elevator arrival ding', 1.0),
 ]
 SFX_BUS = .42
