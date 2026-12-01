@@ -289,7 +289,9 @@ namespace CrazyElevator.Managers
             themeWasPlayingBeforeTutorial = false;
             preRoundTheme = roundTheme;
             preRoundMusicActive = true;
-            AudioClip introTheme = tutorialTheme != null ? tutorialTheme : roundTheme;
+            // The world's own theme starts with its reveal. The tutorial track is
+            // only for the tutorial, so it never carries on into a real round.
+            AudioClip introTheme = roundTheme;
             bool alreadyPlayingIntro = music.clip == introTheme && music.isPlaying && !endingTutorial;
             if (transitionRevealPending)
                 PlayTrackAndReveal(introTheme, restart: true);
@@ -304,6 +306,8 @@ namespace CrazyElevator.Managers
             preRoundTheme = null;
             preRoundMusicActive = false;
             if (roundTheme == null) return;
+            // Already playing since the reveal: keep it going through the countdown.
+            if (music.clip == roundTheme && music.isPlaying && !transitionRevealPending) return;
             if (transitionRevealPending) PlayTrackAndReveal(roundTheme, restart: true);
             else SwitchTrackWithBlackFade(roundTheme, restart: true);
         }
