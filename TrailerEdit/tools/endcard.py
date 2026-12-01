@@ -1,5 +1,5 @@
 """End card built from the game's own title screen: the menu buttons are painted out, the real
-CRAZY / ELEVATORS logo stamps in (like the game's intro), and a tagline plaque drops under it.
+CRAZY / ELEVATORS logo stamps in (like the game's intro), and a one-line tagline in the logo's style drops under it.
 
 usage: endcard.py <menu_frame.png> <out.mp4> [seconds] [tagline] [sub]
 """
@@ -11,7 +11,7 @@ from titles import render_title
 src, out = sys.argv[1], sys.argv[2]
 secs = float(sys.argv[3]) if len(sys.argv) > 3 else 5.0
 tagline = sys.argv[4] if len(sys.argv) > 4 else 'LOCAL 1V1 ELEVATOR CHAOS'
-sub = sys.argv[5] if len(sys.argv) > 5 else 'WINDOWS  ·  MAC'
+sub = sys.argv[5] if len(sys.argv) > 5 else ''
 FPS = 60
 menu = cv2.imread(src)
 H, W = menu.shape[:2]
@@ -41,7 +41,7 @@ while y < 462:
     plate[y:y + hgt, 200:1012] = band[:hgt, :812]
     y += hgt
 
-tag = render_title(dict(text=tagline, sub=sub, color='teal', size=50))
+tag = render_title(dict(text=tagline, sub=sub or None, style='logo', depth='coral', size=52))
 
 def blit(frame, rgb, alpha, origin, k=1.0, centre=None, a=1.0, dy=0.0):
     h, w = alpha.shape
@@ -79,7 +79,7 @@ for i in range(n):
     if t > 1.0:
         u = min(1, (t - 1.0) / .3)
         drop = (1 - (1 - u) ** 3)
-        f = blit(f, tag_rgb, tag_a, (0, 0), k=1.0, centre=(545, 700), a=u, dy=-60 * (1 - drop))
+        f = blit(f, tag_rgb, tag_a, (0, 0), k=1.0, centre=(548, 545), a=u, dy=-60 * (1 - drop))
     if shake:
         m = np.float32([[1, 0, shake * math.sin(t * 90)], [0, 1, shake * math.cos(t * 77)]])
         f = cv2.warpAffine(f, m, (W, H), borderMode=cv2.BORDER_REFLECT)

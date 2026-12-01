@@ -24,9 +24,41 @@ def _font(path, size):
     return ImageFont.truetype(path, size)
 
 
+LOGO_FACE = (253, 224, 168)
+LOGO_DEPTH = {'teal': (31, 116, 98), 'orange': (216, 112, 16), 'coral': (196, 86, 72)}
+
+
+def render_logo_text(spec, scale=1.0):
+    """Title in the style of the game's logo: cream face, solid extruded shadow, thin black edge."""
+    size = int(spec.get('size', 120) * scale)
+    face = _font(BOLD, size)
+    text = spec['text']
+    bb = face.getbbox(text)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    depth = max(3, int(size * .085))
+    pad = int(size * .3)
+    W, H = tw + pad * 2 + depth * 2, th + pad * 2 + depth * 2
+    img = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ox, oy = pad - bb[0], pad - bb[1]
+    # soft contact shadow so the words read over busy gameplay
+    soft = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(soft).text((ox + depth, oy + depth * 1.6), text, font=face, fill=(20, 12, 24, 150))
+    img.alpha_composite(soft.filter(ImageFilter.GaussianBlur(size * .07)))
+    d = ImageDraw.Draw(img)
+    col = LOGO_DEPTH[spec.get('depth', 'teal')]
+    edge = max(2, int(size * .025))
+    d.text((ox + .4 * (depth + edge), oy + depth + edge), text, font=face, fill=(0, 0, 0, 255))
+    for k in range(depth, 0, -1):
+        d.text((ox + .4 * k, oy + k), text, font=face, fill=(*col, 255))
+    d.text((ox, oy), text, font=face, fill=(*LOGO_FACE, 255))
+    return np.array(img)
+
+
 def render_title(spec, scale=1.0):
     """RGBA image (numpy, premultiplied later) of one title at its final size."""
     style = spec.get('style', 'plaque')
+    if style == 'logo':
+        return render_logo_text(spec, scale)
     text = spec['text']
     sub = spec.get('sub')
     size = int(spec.get('size', 96 if style != 'big' else 150) * scale)
@@ -97,12 +129,12 @@ class Titles:
             img = self._img(i)
             age, left = t - s['t'], s['end'] - t
             # slam in: 1.45 -> 0.94 -> 1.0, then a slow push; snap out over 5 frames
-            if age < .1:
-                k = 1.45 - .51 * (age / .1)
-            elif age < .2:
-                k = .94 + .06 * ((age - .1) / .1)
+            if age < .09:
+                k = 1.22 - .25 * (age / .09)
+            elif age < .19:
+                k = .97 + .03 * ((age - .09) / .1)
             else:
-                k = 1.0 + .025 * (age - .2)
+                k = 1.0 + .018 * (age - .19)
             alpha = min(1.0, age / .05)
             if left < .085:
                 k *= .7 + .3 * (left / .085)
