@@ -633,7 +633,8 @@ namespace CrazyElevator.Managers
                 // IsOffered also requires the elevator's current discrete floor,
                 // so it is false while travelling toward this rider's landing.
                 bool pickup = !rider.Boarded && round.IsQueuedAtStop(rider)
-                    && rider.Origin == floor && rider.OriginStop == stop && HasBoardingSpace(rider);
+                    && rider.Origin == floor && rider.OriginStop == stop && HasBoardingSpace(rider)
+                    && AtPickupLane(rider);
                 if (dropOff || pickup)
                 {
                     RequestFloorStop();
@@ -669,7 +670,8 @@ namespace CrazyElevator.Managers
             if (target != null)
                 DrawDestinationBeacon(view, size, target.Destination, target.DestinationStop, target.IsVip);
             else if (NearestDuelPickup() is Rider pickup)
-                DrawDestinationBeacon(view, size, pickup.Origin, pickup.OriginStop, false, pickup: true);
+                DrawDestinationBeacon(view, size, pickup.Origin, pickup.OriginStop, false, pickup: true,
+                    x: PickupX(pickup));
         }
 
         internal Rider NearestDelivery()
@@ -696,9 +698,11 @@ namespace CrazyElevator.Managers
         internal Vector3 MapLanding(Rider rider) => MapPoint(StopX(rider.DestinationStop), rider.Destination);
 
         // On screen the landing glows under a bouncing arrow. Off screen an arrow on the view edge points at it.
-        void DrawDestinationBeacon(Rect view, float size, int floor, int stop, bool vip, bool pickup = false)
+        void DrawDestinationBeacon(Rect view, float size, int floor, int stop, bool vip, bool pickup = false,
+            float x = float.NaN)
         {
-            float x = StopX(stop), y = floor * ShaftFloorHeight;
+            if (float.IsNaN(x)) x = StopX(stop);
+            float y = floor * ShaftFloorHeight;
             Vector2 spot = GuiPoint(new Vector3(x, y + 1.6f, BeaconDepth), out bool inFront);
             string label = (pickup ? "PICKUP " : "") + "F" + ElevatorRound.FloorNumber(floor) + StopSide(stop);
             if (inFront && Inset(view, 12f * size, 12f * size, 12f * size, 12f * size).Contains(spot))
@@ -888,19 +892,42 @@ namespace CrazyElevator.Managers
 
         // A floor queue belongs to its landing, never to whichever car is
         // currently parked there. A second car cannot drag it to another lane.
-        Vector3 WaitingCabinOrigin(Rider rider)
+        Vector3 WaitingCabinOrigin(Rider rider) => PhysicalCabinOrigin(PickupX(rider), rider.Origin);
+
+        // The space between shafts is not a doorway. Centre riders wait in front
+        // of one actual shaft, with a fixed lane for each captured queue slot.
+        float CentreQueueLaneX(Rider rider)
         {
-            float x = StopWorldX(rider.OriginStop);
-            if (rider.OriginStop == CenterStop)
-            {
-                // The space between shafts is not a doorway. Use the actual
-                // shaft fronts, with a fixed lane for each captured queue slot.
-                int frontSlot = Mathf.Max(0, rider.PickupQueueSlot) / 3;
-                bool right = (frontSlot + (Match != null ? rider.Origin : 0)) % 2 != 0;
-                x = right ? RightShaftX : LeftShaftX;
-            }
-            return PhysicalCabinOrigin(x, rider.Origin);
+            int frontSlot = Mathf.Max(0, rider.PickupQueueSlot) / 3;
+            bool right = (frontSlot + (Match != null ? rider.Origin : 0)) % 2 != 0;
+            return right ? RightShaftX : LeftShaftX;
         }
+
+        // Where a waiting rider can be picked up: exactly in front of their queue.
+        internal float PickupX(Rider rider)
+            => rider.OriginStop == CenterStop ? CentreQueueLaneX(rider) : StopWorldX(rider.OriginStop);
+
+        // With only the front door, the car must be in the rider's own lane: a car
+        // on the neighbouring centre shaft cannot board them. Drop-offs work from
+        // either centre lane. The tutorial keeps its single-lane practice.
+        const float PickupLaneReach = 1.2f;
+
+        // Docked at the centre stop beside riders queued in the other lane.
+        void WarnWrongPickupLane()
+        {
+            if (IsNpc || round == null || round.Stop != CenterStop || MenuManager.TutorialActive) return;
+            foreach (Rider rider in round.Riders)
+            {
+                if (!round.IsOffered(rider) || AtPickupLane(rider)) continue;
+                ShowActionFeedback("WRONG LANE! PULL UP IN FRONT OF THEM", false, true);
+                notice = "Passengers only board through the front door. Switch lanes with "
+                    + GameplayHorizontalKeys + " and stop in front of the queue.";
+                return;
+            }
+        }
+        internal bool AtPickupLane(Rider rider)
+            => rider == null || MenuManager.TutorialActive || rider.OriginStop != CenterStop
+                || Mathf.Abs(RouteLateralX - CentreQueueLaneX(rider)) <= PickupLaneReach;
 
         Vector3 WaitingWorldPosition(Rider rider)
             => WaitingCabinOrigin(rider) + PhysicalCabinRotation * (WaitingQueuePosition(rider) * PhysicalCabinScale);
@@ -1012,18 +1039,22 @@ namespace CrazyElevator.Managers
         }
         // ---------- CPU navigation ----------
         int npcTargetStop = CenterStop;
+        // The exact lane of a centre-stop pickup, or NaN when any centre lane will do.
+        float npcTargetLaneX = float.NaN;
 
         // Pick the nearest useful stop: an onboard rider's destination or a waiting queue.
         public void NpcChooseFloor()
         {
             if (!IsBoarding || round == null) return;
-            if (!FindNpcTarget(out int target, out int stop))
+            if (!FindNpcTarget(out int target, out int stop, out float laneX))
             {
                 target = round.Floor < MaxTravelFloor ? round.Floor + 1 : Mathf.Max(MinTravelFloor, round.Floor - 1);
                 stop = CenterStop;
+                laneX = float.NaN;
             }
             npcTargetFloor = Mathf.Clamp(target, MinTravelFloor, MaxTravelFloor);
             npcTargetStop = stop;
+            npcTargetLaneX = laneX;
             if (npcTargetFloor != round.Floor) travelDirection = npcTargetFloor > round.Floor ? 1 : -1;
             CloseAndTravel();
         }
@@ -1032,7 +1063,7 @@ namespace CrazyElevator.Managers
         {
             if (strongCollisionRecoil && collisionRecoilTimer > 0f) return;
             if (phase != Phase.Moving || round == null || npcTargetFloor < 0) return;
-            float targetX = StopX(npcTargetStop);
+            float targetX = float.IsNaN(npcTargetLaneX) ? StopX(npcTargetStop) : npcTargetLaneX;
             if (railRiding)
             {
                 NpcDriveRail(targetX);
@@ -1052,7 +1083,12 @@ namespace CrazyElevator.Managers
             boostAxis = travelDirection;
             boostHeld = Mathf.Abs(npcTargetFloor - travelFloor) > 1.5f;
             bool onTargetTrack = npcTargetStop == CenterStop
-                ? OnMainShaft(RouteLateralX) : Mathf.Abs(RouteLateralX - targetX) <= StopReach;
+                ? OnMainShaft(RouteLateralX) && (float.IsNaN(npcTargetLaneX)
+                    || Mathf.Abs(RouteLateralX - npcTargetLaneX) <= PickupLaneReach)
+                : Mathf.Abs(RouteLateralX - targetX) <= StopReach;
+            // On the wrong centre lane for a pickup: change lanes while climbing.
+            if (!onTargetTrack && Match != null && npcTargetStop == CenterStop && OnMainShaft(RouteLateralX))
+                Match.RequestTrack(this, npcTargetLaneX > RouteLateralX ? 1 : -1);
             if (onTargetTrack)
             {
                 if (!CanStopAtFloor || NearbyFloor != npcTargetFloor) return;
@@ -1082,20 +1118,27 @@ namespace CrazyElevator.Managers
             pendingTrackDirection = npcTargetFloor > railFloor ? 1 : -1;
         }
 
-        bool FindNpcTarget(out int floor, out int stop)
+        bool FindNpcTarget(out int floor, out int stop, out float laneX)
         {
             floor = -1;
             stop = CenterStop;
+            laneX = float.NaN;
             float best = float.MaxValue;
             foreach (Rider rider in round.Riders)
             {
                 int riderFloor, riderStop;
+                float riderLane = float.NaN;
                 if (round.Owns(rider)) { riderFloor = rider.Destination; riderStop = rider.DestinationStop; }
                 else if (round.IsQueuedAtStop(rider) && round.HasCapacityFor(rider))
-                { riderFloor = rider.Origin; riderStop = rider.OriginStop; }
+                {
+                    riderFloor = rider.Origin; riderStop = rider.OriginStop;
+                    if (riderStop == CenterStop) riderLane = CentreQueueLaneX(rider);
+                }
                 else continue;
-                if (riderFloor < MinTravelFloor || riderFloor > MaxTravelFloor
-                    || riderFloor == round.Floor && riderStop == round.Stop) continue;
+                // Already docked here: skip, unless the rider waits in the other lane.
+                bool dockedHere = riderFloor == round.Floor && riderStop == round.Stop
+                    && (float.IsNaN(riderLane) || AtPickupLane(rider));
+                if (riderFloor < MinTravelFloor || riderFloor > MaxTravelFloor || dockedHere) continue;
                 float cost = Mathf.Abs(riderFloor - round.Floor)
                     + Mathf.Abs(StopOffsets[riderStop] - StopOffsets[round.Stop]) / 11f;
                 if (rider.IsVip && !rider.Boarded) cost -= 3f;
@@ -1103,6 +1146,7 @@ namespace CrazyElevator.Managers
                 best = cost;
                 floor = riderFloor;
                 stop = riderStop;
+                laneX = riderLane;
             }
             return floor >= 0;
         }

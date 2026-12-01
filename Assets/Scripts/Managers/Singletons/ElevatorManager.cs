@@ -616,6 +616,7 @@ namespace CrazyElevator.Managers
                     travelFloor = destination;
                     LineUpWithStop(1f);
                     int waiting = round.Arrive(destination, dockingStop);
+                    WarnWrongPickupLane();
                     DiscoverWorld(BandForFloor(destination));
                     SetFloorDisplayText(ElevatorRound.FloorNumber(destination).ToString());
                     phase = Phase.Opening; phaseTime = 0;
@@ -2563,6 +2564,7 @@ namespace CrazyElevator.Managers
             }
             npcTargetFloor = Mathf.Clamp(target, MinTravelFloor, MaxTravelFloor);
             npcTargetStop = ElevatorRound.CenterStop;
+            npcTargetLaneX = float.NaN;
         }
 
         bool EnterMatchKnockbackTravel()
@@ -2648,7 +2650,8 @@ namespace CrazyElevator.Managers
             SyncFigures(0);
             foreach (Rider rider in round.Riders)
             {
-                if (rider.Boarded || rider.Resolved || !round.IsOffered(rider) || rider.Arrival > 0) continue;
+                if (rider.Boarded || rider.Resolved || !round.IsOffered(rider) || rider.Arrival > 0
+                    || !AtPickupLane(rider)) continue;
                 if (!HasBoardingSpace(rider)) continue;
                 // CPU chooses a door too; the same automatic queue does the pickup.
                 OpenBoardingDoor(BoardingDoor.Front);

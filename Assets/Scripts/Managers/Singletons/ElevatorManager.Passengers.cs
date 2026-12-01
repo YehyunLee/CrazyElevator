@@ -56,7 +56,7 @@ namespace CrazyElevator.Managers
 
         bool CanBoardAutomatically(Rider rider)
             => rider != null && phase == Phase.Boarding && !round.Finished
-                && round.IsOffered(rider) && rider.Arrival <= 0f
+                && round.IsOffered(rider) && rider.Arrival <= 0f && AtPickupLane(rider)
                 && figures.TryGetValue(rider, out var figure) && figure != null;
 
         bool HasPendingPassengerArrivalAtCurrentStop()
@@ -64,7 +64,7 @@ namespace CrazyElevator.Managers
             if (round == null) return false;
             foreach (Rider rider in round.Riders)
                 if (!rider.Boarded && !rider.Resolved && rider.Arrival > 0f
-                    && round.IsOffered(rider) && HasBoardingSpace(rider)) return true;
+                    && round.IsOffered(rider) && AtPickupLane(rider) && HasBoardingSpace(rider)) return true;
             return false;
         }
 

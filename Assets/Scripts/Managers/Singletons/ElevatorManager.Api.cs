@@ -61,7 +61,7 @@ namespace CrazyElevator.Managers
             // Both cars can already be at the same shared queue. This is the
             // most common steal, and it used to miss the arrival-only check.
             if (TryGetPickupStop(out int floor, out int stop))
-                return floor == rider.Origin && stop == rider.OriginStop;
+                return floor == rider.Origin && stop == rider.OriginStop && AtPickupLane(rider);
 
             // The CPU picks a specific landing before travel. Catch its final
             // approach too: a car already boarding can collide with it before docking.
@@ -100,7 +100,7 @@ namespace CrazyElevator.Managers
                 if (round == null) return System.Array.Empty<Rider>();
                 var waiting = new List<Rider>();
                 foreach (var rider in round.Riders)
-                    if (round.IsOffered(rider))
+                    if (round.IsOffered(rider) && AtPickupLane(rider))
                         waiting.Add(rider);
                 return waiting;
             }
@@ -154,7 +154,9 @@ namespace CrazyElevator.Managers
             return best;
         }
 
-        float PickupRouteDistance(Rider rider) => PickupRouteDistance(rider.Origin, rider.OriginStop);
+        float PickupRouteDistance(Rider rider)
+            => Mathf.Abs(CollisionFloor - rider.Origin)
+                + Mathf.Abs(RouteLateralX - PickupX(rider)) / ShaftFloorHeight;
 
         internal float PickupRouteDistance(int floor, int stop)
             => Mathf.Abs(CollisionFloor - floor)
@@ -181,7 +183,7 @@ namespace CrazyElevator.Managers
             if (ApproachingPickup(rider)) return true;
             if (rider == null || round == null || round.Finished || !round.HasCapacityFor(rider))
                 return false;
-            Vector2 towardsPickup = new Vector2(StopX(rider.OriginStop), rider.Origin * ShaftFloorHeight + 1.4f)
+            Vector2 towardsPickup = new Vector2(PickupX(rider), rider.Origin * ShaftFloorHeight + 1.4f)
                 - ShaftRoutePosition;
             return MovingInShaft && PickupRouteDistance(rider) < 2f
                 && Vector2.Dot(ShaftRouteVelocity, towardsPickup.normalized) > 1f;

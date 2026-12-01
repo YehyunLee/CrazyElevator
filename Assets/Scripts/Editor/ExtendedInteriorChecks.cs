@@ -2683,6 +2683,10 @@ public static class ExtendedInteriorChecks
         playerRound.Arrive(rider.Origin, rider.OriginStop);
         rivalRound.Arrive(rider.Origin, rider.OriginStop);
         rider.Arrival = 0f;
+        // Pickups need the rider's exact lane (front door only), so park the rival there.
+        float pickupLane = (float)typeof(Game).GetMethod("PickupX", Flags).Invoke(rival, new object[] { rider });
+        Set(rival, "routeLateralX", pickupLane);
+        Set(rival, "routeLateralReady", true);
         Require(rival.ApproachingPickup(rider),
             "A rival already waiting at the shared landing was not treated as a contested pickup.");
         Require(playerRound.Board(rider) && !rivalRound.Board(rider),
