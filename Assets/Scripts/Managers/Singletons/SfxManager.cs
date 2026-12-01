@@ -13,6 +13,8 @@ namespace CrazyElevator.Managers
         [SerializeField, Range(0f, 1f)] float sfxVolume = .65f;
         [Header("Menu and round")]
         [SerializeField] AudioClip menuMove, menuConfirm, characterSelect, guideStep, rouletteSpin;
+        [Tooltip("Off: the world roulette uses generated ratchet ticks synced to the wheel and a bell chord when it lands. On: the authored World Roulette clip.")]
+        [SerializeField] bool useAuthoredRouletteClip;
         [SerializeField] AudioClip[] countdownNumbers;
         [SerializeField] AudioClip roundStart, finalWarning, crashLayer;
         [SerializeField] AudioClip[] secondSeatCheers;
@@ -23,7 +25,8 @@ namespace CrazyElevator.Managers
         [SerializeField] AudioClip underwaterBubbles, spaceMovement, vines, fairyShine, ufo;
         readonly Queue<AudioSource> idle = new Queue<AudioSource>();
         readonly List<AudioSource> all = new List<AudioSource>();
-        AudioClip worldTick, worldLocked, trackTurn, warp;
+        AudioClip worldLocked, trackTurn, warp;
+        readonly AudioClip[] rouletteTicks = new AudioClip[4];
         // Generated game-feel cues (see the "Game feel" section below).
         AudioClip boing, pop, boostWhoosh;
         readonly AudioClip[] comboCoins = new AudioClip[8];
@@ -90,7 +93,7 @@ namespace CrazyElevator.Managers
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            if (worldTick != null) Destroy(worldTick);
+            foreach (AudioClip tick in rouletteTicks) if (tick != null) Destroy(tick);
             if (worldLocked != null) Destroy(worldLocked);
             if (trackTurn != null) Destroy(trackTurn);
             if (warp != null) Destroy(warp);
@@ -217,16 +220,44 @@ namespace CrazyElevator.Managers
             return clip;
         }
 
-        internal void PlayWorldSelectionTick()
+        // A wooden ratchet click per roulette step. progress 0..1 lowers the pitch
+        // as the wheel slows down, like a prize wheel's clicker.
+        internal void PlayWorldSelectionTick(float progress = 0f)
         {
-            worldTick ??= MotionCue("World selection tick", .055f, 850f, 490f, 2f);
-            PlaySfx(worldTick, .55f);
+            int index = Mathf.Clamp(Mathf.FloorToInt(progress * rouletteTicks.Length), 0, rouletteTicks.Length - 1);
+            if (rouletteTicks[index] == null)
+            {
+                float pitch = Mathf.Lerp(1900f, 1150f, index / (float)(rouletteTicks.Length - 1));
+                rouletteTicks[index] = Synth("Roulette tick " + index, .07f, (t, p) =>
+                {
+                    float knock = Mathf.Sin(p(pitch)) * Mathf.Exp(-t * 70f) * .55f;
+                    float body = Mathf.Sin(2f * Mathf.PI * pitch * .5f * t) * Mathf.Exp(-t * 45f) * .25f;
+                    float click = Noise(t) * Mathf.Exp(-t * 260f) * .35f;
+                    return knock + body + click;
+                });
+            }
+            PlaySfx(rouletteTicks[index], Mathf.Lerp(.42f, .55f, progress));
         }
 
+        // A bright bell arpeggio (C-E-G-C) when the wheel lands on a world.
         internal void PlayWorldSelected()
         {
-            worldLocked ??= MotionCue("World selected", .36f, 440f, 880f, 1.5f);
-            PlaySfx(worldLocked, .82f);
+            worldLocked ??= Synth("World selected chime", 1.15f, (t, p) =>
+            {
+                float[] notes = { 784f, 988f, 1175f, 1568f };
+                float sum = 0f;
+                for (int i = 0; i < notes.Length; i++)
+                {
+                    float start = i * .07f;
+                    if (t < start) continue;
+                    float k = t - start;
+                    float bell = Mathf.Sin(2f * Mathf.PI * notes[i] * k) * .5f
+                        + Mathf.Sin(2f * Mathf.PI * notes[i] * 2.01f * k) * .16f;
+                    sum += bell * Mathf.Exp(-k * (3.2f + i * .4f)) * Mathf.Min(1f, k / .004f);
+                }
+                return sum * .34f;
+            });
+            PlaySfx(worldLocked, .72f);
         }
 
         internal void PlayTrackTurn()
@@ -241,10 +272,13 @@ namespace CrazyElevator.Managers
             PlaySfx(warp, .9f);
         }
 
+        // Returns the authored clip length when it drives the spin; 0 means the
+        // caller ticks each step with PlayWorldSelectionTick instead.
         internal float StartRouletteSound()
         {
+            if (!useAuthoredRouletteClip || rouletteSpin == null) return 0f;
             PlaySfx(rouletteSpin, .75f);
-            return rouletteSpin != null ? rouletteSpin.length : 0f;
+            return rouletteSpin.length;
         }
 
         internal void PlayMenuMove() => PlaySfx(menuMove, .38f);

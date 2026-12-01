@@ -73,7 +73,10 @@ namespace CrazyElevator.Managers
         int railDirection = 1;
         // The next turn the player asked for: onto a rail (A/D) or a track (W/S).
         int pendingRailDirection, pendingTrackDirection;
-        int lastRouteHorizontal;
+        int lastRouteHorizontal, lastRouteVertical;
+        // Which axis the player pressed most recently. With a diagonal held
+        // (e.g. W+A) only that axis queues turns, so the car stops zig-zagging.
+        bool routeHorizontalPrimary;
         bool laneSwitchHeld;
         // The rail / track just left can't be re-caught, so a held diagonal climbs like stairs.
         int railCatchBlockFloor = -1;
@@ -254,9 +257,12 @@ namespace CrazyElevator.Managers
         int TowardCentre => routeLateralX < ElevatorMatchType.ShaftCenterX ? 1 : -1;
         float RouteSpeed => railRiding ? Mathf.Abs(railVelocity) : Mathf.Abs(travelVelocity);
 
-        // The cross axis wins, so the car never has to stop to turn. Holding or tapping
-        // W/S on a rail takes the next track; A/D on a track takes the next floor rail.
-        // A tap stays queued after release.
+        // The last key pressed decides where the car goes. Holding or tapping W/S on a
+        // rail takes the next track; A/D on a track takes the next floor rail. With a
+        // diagonal held, only the more recently pressed axis queues a turn, so holding
+        // W then A rides left along the rail instead of climbing like stairs. Releasing
+        // the newer key hands control back to the one still held. A tap stays queued
+        // after release, and pressing the other axis cancels it.
         void ReadRouteInput(float horizontal, float vertical, bool boost)
         {
             if (strongCollisionRecoil && collisionRecoilTimer > 0f) return;
@@ -264,14 +270,25 @@ namespace CrazyElevator.Managers
             railBoost = boost;
             int h = AxisSign(horizontal), v = AxisSign(vertical);
             bool horizontalPressed = h != 0 && h != lastRouteHorizontal;
+            bool verticalPressed = v != 0 && v != lastRouteVertical;
             lastRouteHorizontal = h;
+            lastRouteVertical = v;
+            if (horizontalPressed) routeHorizontalPrimary = true;
+            else if (verticalPressed) routeHorizontalPrimary = false;
+            if (h == 0 && v != 0) routeHorizontalPrimary = false;
+            else if (v == 0 && h != 0) routeHorizontalPrimary = true;
+            bool wantsRail = h != 0 && routeHorizontalPrimary;
+            bool wantsTrack = v != 0 && !routeHorizontalPrimary;
             if (h == 0) laneSwitchHeld = false;
             if (railRiding)
             {
                 if (worldForcedRailTime > 0f) return;
-                if (v != 0) pendingTrackDirection = v;
+                if (horizontalPressed && !verticalPressed) pendingTrackDirection = 0;
+                if (wantsTrack) pendingTrackDirection = v;
                 return;
             }
+            if (verticalPressed && !horizontalPressed) pendingRailDirection = 0;
+            if (!wantsRail) return;
             // The practice lesson demonstrates entering a floor rail; a lane
             // change on the first press would hide that action from the learner.
             bool sidewaysPractice = MenuManager.TutorialSidewaysPractice(this);
@@ -345,7 +362,44 @@ namespace CrazyElevator.Managers
             if (railBoost && steer != 0)
                 railVelocity = Mathf.Clamp(railVelocity + steer * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit);
             else if (steer != 0) railVelocity = EaseTowardCruise(railVelocity, steer, dt);
+            else if (!IsNpc && pendingTrackDirection != 0 && TryGetGlideToTrack(out int glide))
+            {
+                // W/S held on a rail: glide on to the next track instead of braking short of it.
+                railDirection = glide;
+                railVelocity = EaseTowardCruise(railVelocity, glide, dt);
+            }
             else railVelocity = EaseTowardStop(railVelocity, dt);
+        }
+
+        // Direction to the nearest track that continues the queued way from this rail.
+        // Keeps the current direction while moving; picks the closer track from a stop.
+        bool TryGetGlideToTrack(out int direction)
+        {
+            int found = 0;
+            float best = float.PositiveInfinity;
+            int roundNumber = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
+            void Consider(float x, int bottom, int top)
+            {
+                bottom = Mathf.Max(bottom, MinTravelFloor);
+                top = Mathf.Min(top, MaxTravelFloor);
+                if (railFloor < bottom || railFloor > top) return;
+                if (pendingTrackDirection > 0 ? railFloor >= top : railFloor <= bottom) return;
+                if (Mathf.Abs(x - trackCatchBlockX) <= ShaftAlignReach) return;
+                float offset = x - routeLateralX;
+                int side = offset >= 0f ? 1 : -1;
+                // While moving, only tracks ahead count, so the car never reverses on its own.
+                if (Mathf.Abs(railVelocity) > .05f && side != (railVelocity > 0f ? 1 : -1)) return;
+                if (Mathf.Abs(offset) >= best) return;
+                best = Mathf.Abs(offset);
+                found = side;
+            }
+            Consider(LeftShaftX, MinTravelFloor, MaxTravelFloor);
+            Consider(RightShaftX, MinTravelFloor, MaxTravelFloor);
+            for (int i = 0; i < SideTracks.Length; i++)
+                if (SideTrackEnabledInRound(i, roundNumber))
+                    Consider(SideTrackXAt(i, SideTracks[i], railFloor), SideTracks[i].Bottom, SideTracks[i].Top);
+            direction = found;
+            return found != 0;
         }
 
         void AdvanceRailStep(float dt)

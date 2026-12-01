@@ -604,7 +604,7 @@ namespace CrazyElevator.Match
                     lastRouletteStep = step;
                     if (dimensionRevealTime >= DimensionSpinTime) SfxManager.Instance?.PlayWorldSelected();
                     else if (dimensionRoulette.Count > 1 && rouletteAudioSeconds <= 0f)
-                        SfxManager.Instance?.PlayWorldSelectionTick();
+                        SfxManager.Instance?.PlayWorldSelectionTick(dimensionRevealTime / DimensionSpinTime);
                 }
             }
             float confirmAfter = roundUnlockRevealStage ? Game.DimensionRevealConfirmDelay
@@ -1116,6 +1116,12 @@ namespace CrazyElevator.Match
             float impactStrength = Mathf.Clamp(.55f + closingSpeed * .35f, .55f, 1.3f) * (bouncerCollision ? 1.35f : 1f);
             first?.JuiceCollision(impactStrength);
             second?.JuiceCollision(impactStrength);
+            // Too many bumps and riders get angry, then rage-quit (ElevatorManager.Rattle.cs).
+            if (!practicePair && !MenuManager.TutorialActive)
+            {
+                first?.RattlePassengers();
+                second?.RattlePassengers();
+            }
             if (!practicePair) BeginHitStop(bouncerCollision ? .13f : .075f);
             if (bouncerCollision)
             {
@@ -1647,6 +1653,8 @@ namespace CrazyElevator.Match
             bool firstOnLeft = first.x <= second.x;
             DrawMapCar(camera, view, player, 0, firstOnLeft ? -1f : 1f);
             DrawMapCar(camera, view, Rival, 1, firstOnLeft ? 1f : -1f);
+            player.DrawRattleBadge(camera, view, scale);
+            Rival.DrawRattleBadge(camera, view, scale);
         }
 
         void DrawMapCar(Camera camera, Rect view, Game actor, int seat, float side)

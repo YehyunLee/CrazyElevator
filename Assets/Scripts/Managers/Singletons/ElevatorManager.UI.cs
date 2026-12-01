@@ -837,6 +837,13 @@ namespace CrazyElevator.Managers
             GUI.color = old;
         }
 
+        static float EaseOutBack(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
+        }
+
         void DrawNoTutorialCountdown()
         {
             GameTypography.ApplyToSkin(GUI.skin);
@@ -851,7 +858,16 @@ namespace CrazyElevator.Managers
             var progress = GameManager.Instance;
             string roundLabel = "ROUND " + (progress != null ? progress.RoundNumber : 1);
             string worldName = progress != null ? progress.ActiveDimensionName : "OFFICE";
-            string countdown = (3 - Mathf.FloorToInt(countdownTime)).ToString();
+            // 3, 2, 1, then the board flies away: never a "0" while the round theme starts.
+            int number = 3 - Mathf.FloorToInt(countdownTime);
+            float tick = countdownTime - Mathf.Floor(countdownTime);
+            float leave = number <= 0 ? Mathf.Clamp01((countdownTime - 3f) / .22f) : 0f;
+            float arrive = Mathf.Clamp01(countdownTime / .3f);
+            float boardScale = Mathf.LerpUnclamped(.82f, 1f, EaseOutBack(arrive)) * (1f - .25f * leave);
+            Color previousGuiColor = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 1f - leave);
+            // ScaleAroundPivot takes a screen-space pivot, so map it through the fitted matrix.
+            GUIUtility.ScaleAroundPivot(Vector2.one * boardScale, GUI.matrix.MultiplyPoint3x4(new Vector3(600f, 315f, 0f)));
             Color accent = WorldAccent(round != null ? round.Floor : 0);
             Color edge = Color.Lerp(accent, MenuPresentation.Ink, .58f);
             Rect board = new Rect(357f, 94f, 486f, 442f);
@@ -870,9 +886,29 @@ namespace CrazyElevator.Managers
             Rect display = new Rect(479f, 262f, 242f, 234f);
             MenuPresentation.Plaque(display, MenuPresentation.Wall, edge, 6f);
             MenuPresentation.Fasteners(display, MenuPresentation.Brass);
-            centered.fontSize = 144;
-            centered.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Paper);
-            GUI.Label(display, countdown, centered);
+            // A ring of three pips drains with the count.
+            for (int pip = 0; pip < 3; pip++)
+            {
+                bool lit = pip < Mathf.Max(0, number);
+                Rect dot = new Rect(560f + pip * 32f, 505f, 18f, 18f);
+                MenuPresentation.Plaque(dot, lit ? accent : MenuPresentation.Wall, edge, 3f);
+            }
+            if (number > 0)
+            {
+                // Each number punches in big, then settles; the last second turns warm.
+                float pop = EaseOutBack(Mathf.Clamp01(tick / .28f));
+                float digitScale = Mathf.LerpUnclamped(1.7f, 1f, pop);
+                Matrix4x4 boardMatrix = GUI.matrix;
+                GUIUtility.ScaleAroundPivot(Vector2.one * digitScale, GUI.matrix.MultiplyPoint3x4(display.center));
+                centered.fontSize = 144;
+                Color digit = number == 1 ? Color.Lerp(MenuPresentation.Paper, MenuPresentation.Coral, .55f)
+                    : MenuPresentation.Paper;
+                digit.a = Mathf.Clamp01(tick / .08f);
+                centered.normal.textColor = MenuPresentation.DisplayColor(digit);
+                GUI.Label(display, number.ToString(), centered);
+                GUI.matrix = boardMatrix;
+            }
+            GUI.color = previousGuiColor;
 
             GUI.matrix = previousMatrix;
             GUI.depth = previousDepth;

@@ -129,6 +129,7 @@ namespace CrazyElevator.Managers
             worldVineTime = Mathf.Max(0f, worldVineTime - dt);
             forestScoutBoostTime = Mathf.Max(0f, forestScoutBoostTime - dt);
             TickRivalry(dt);
+            TickRattle(dt);
             worldForcedRailTime = Mathf.Max(0f, worldForcedRailTime - dt);
             worldImpactVisualTime = Mathf.Max(0f, worldImpactVisualTime - dt);
             hazardFlashTime = Mathf.Max(0f, hazardFlashTime - dt);

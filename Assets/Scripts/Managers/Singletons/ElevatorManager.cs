@@ -665,6 +665,9 @@ namespace CrazyElevator.Managers
                     ? Mathf.Clamp(oldVelocity + inputDirection * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit)
                     : EaseTowardCruise(oldVelocity, inputDirection, dt);
             }
+            else if (!IsNpc && pendingRailDirection != 0 && Mathf.Abs(oldVelocity) > .05f)
+                // A/D held on a track: glide on to the next floor rail instead of braking short of it.
+                travelVelocity = EaseTowardCruise(oldVelocity, oldVelocity > 0f ? 1 : -1, dt);
             else travelVelocity = EaseTowardStop(oldVelocity, dt);
             float candidate = Mathf.Clamp(before + (oldVelocity + travelVelocity) * .5f * dt, MinTravelFloor, MaxTravelFloor);
             // Hold at the practice passenger's floor, then use the normal automatic stop flow.
@@ -722,6 +725,7 @@ namespace CrazyElevator.Managers
             strongCollisionRecoil = false;
             hazardCooldown = carSpin = abilityFeedbackTime = 0f;
             ResetRivalry();
+            ResetRattle();
             ResetWorldEvent();
             if (WorldOwner == this)
                 foreach (var hazard in hazards) hazard.Stunned = 0f;
@@ -2342,6 +2346,7 @@ namespace CrazyElevator.Managers
         {
             ReleaseAbilityIntro();
             ReleaseJuice();
+            ReleaseRattle();
             ReleaseCabinPreview();
             ReleaseEncounterPreview();
             foreach (var finish in passengerFinishes.Values) Destroy(finish);
@@ -2623,7 +2628,9 @@ namespace CrazyElevator.Managers
             if (round == null || (force ? phase != Phase.Boarding : !IsBoarding)) return false;
             foreach (Rider rider in round.Riders)
             {
-                if (!round.Owns(rider) || !round.AtDestination(rider) || rider == draggedRider) continue;
+                // Riders who rage-quit after too many bumps get off at any stop.
+                if (!round.Owns(rider) || !round.AtDestination(rider) && !HasFuriousRider(rider)
+                    || rider == draggedRider) continue;
                 if (!figures.TryGetValue(rider, out Transform figure)) continue;
                 if (selectedRider == rider) SelectRider(null);
                 cabinPositions.Remove(rider); cabinTileRuns.Remove(rider);

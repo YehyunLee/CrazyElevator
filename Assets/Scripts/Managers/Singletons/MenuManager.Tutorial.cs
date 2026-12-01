@@ -24,6 +24,11 @@ namespace CrazyElevator.Managers
         readonly ElevatorManager[] roundPassengerActors = new ElevatorManager[2];
         readonly List<string> roundPassengerKinds = new List<string>();
         const float RoundPassengerSkipDelay = .7f;
+        // Cards advance on their own after this long; confirm skips ahead sooner.
+        const float RoundPassengerAutoAdvanceSeconds = 6f;
+        // Passenger types already shown this session are not shown again before
+        // later rounds or rematches. Restarting the game shows them all again.
+        static readonly HashSet<string> introducedRoundPassengerKinds = new HashSet<string>();
         ElevatorManager roundPassengerPreviewActor;
         int roundPassengerIndex;
         float roundPassengerTimer;
@@ -808,6 +813,7 @@ namespace CrazyElevator.Managers
             foreach (var rider in roundPassengerPreviewActor.AllRiders)
                 if (rider != null && !string.IsNullOrEmpty(rider.Kind)
                     && !roundPassengerKinds.Contains(rider.Kind)) roundPassengerKinds.Add(rider.Kind);
+            roundPassengerKinds.RemoveAll(kind => introducedRoundPassengerKinds.Contains(kind));
             if (roundPassengerKinds.Count == 0) return false;
 
             roundPassengerIntroductionActive = true;
@@ -827,15 +833,21 @@ namespace CrazyElevator.Managers
         {
             roundPassengerTimer += Time.unscaledDeltaTime;
             roundPassengerPreviewActor?.AnimateRoundPassengerDemo(roundPassengerTimer);
-            if (PassengerGalleryNextPressed()) AdvanceRoundPassenger();
+            if (PassengerGalleryNextPressed() || roundPassengerTimer >= RoundPassengerAutoAdvanceSeconds)
+                AdvanceRoundPassenger();
         }
 
         void AdvanceRoundPassenger()
         {
             roundPassengerTimer = 0f;
+            if (roundPassengerIndex >= 0 && roundPassengerIndex < roundPassengerKinds.Count)
+                introducedRoundPassengerKinds.Add(roundPassengerKinds[roundPassengerIndex]);
             while (++roundPassengerIndex < roundPassengerKinds.Count)
                 if (roundPassengerPreviewActor.PrepareRoundPassengerDemo(roundPassengerKinds[roundPassengerIndex]))
+                {
+                    if (roundPassengerIndex > 0) SfxManager.Instance?.PlayGuideStep();
                     return;
+                }
             roundPassengerPreviewActor.FinishRoundPassengerDemo();
             roundPassengerActors[0]?.BeginRoundCountdown();
             roundPassengerActors[1]?.BeginRoundCountdown();
@@ -851,12 +863,23 @@ namespace CrazyElevator.Managers
             int knownIndex = System.Array.IndexOf(TutorialCharacterKinds, kind);
             string name = knownIndex >= 0 ? TutorialCharacterNames[knownIndex] : RoundPassengerName(kind);
             DrawPassengerGalleryCard(roundPassengerPreviewActor,
-                "ROUND PASSENGERS  " + (roundPassengerIndex + 1) + " / " + roundPassengerKinds.Count,
+                "NEW PASSENGER  " + (roundPassengerIndex + 1) + " / " + roundPassengerKinds.Count,
                 name, roundPassengerPreviewActor.RoundPassengerDemoCaption(kind));
         }
 
         string RoundPassengerName(string kind)
         {
+            switch (kind)
+            {
+                case "OCTOPUS": return "INKY THE OCTOPUS";
+                case "THIEF": return "PIP THE BANDIT";
+                case "COMET": return "COSMO THE STAR KID";
+                case "FAIRY": return "THE FAIRY";
+                case "GOBLIN": return "THE GOBLIN";
+                case "MUSHROOM": return "THE MUSHROOM";
+                case "ASTRONAUT": return "THE ASTRONAUT";
+                case "ALIEN": return "THE ALIEN";
+            }
             foreach (var rider in roundPassengerPreviewActor.AllRiders)
                 if (rider != null && rider.Kind == kind && rider.Data != null
                     && !string.IsNullOrEmpty(rider.Data.displayName)) return rider.Data.displayName;
@@ -1494,17 +1517,34 @@ namespace CrazyElevator.Managers
             var label = new GUIStyle(caption)
                 { fontSize = 17, alignment = TextAnchor.MiddleCenter };
 
+            // Each card swings up into place; the nameplate lands a beat later.
+            float cardIn = CardEaseOutBack(Mathf.Clamp01(roundPassengerTimer / .38f));
+            float plateIn = CardEaseOutBack(Mathf.Clamp01((roundPassengerTimer - .14f) / .34f));
+            Matrix4x4 fitted = GUI.matrix;
+            ScaleCardAround(new Vector2(600f, 316f), Mathf.LerpUnclamped(.86f, 1f, cardIn),
+                Mathf.LerpUnclamped(46f, 0f, cardIn));
+
             Rect display = new Rect(254f, 108f, 692f, 416f);
             MenuPresentation.Plaque(display, brass, brassEdge, 10f);
             MenuPresentation.Fasteners(display, brassEdge);
             Rect opening = new Rect(274f, 128f, 652f, 376f);
             MenuPresentation.Plaque(opening, MenuPresentation.Wall, brassEdge, 4f);
             actor.DrawRoundPassengerDemo(new Rect(282f, 135f, 636f, 357.75f), roundPassengerTimer);
+            GUI.matrix = fitted;
 
             Rect counter = new Rect(449f, 31f, 302f, 39f);
             MenuPresentation.Plaque(counter, MenuPresentation.Teal, ink, 5f);
             DrawLabel(counter, kicker, label, ink);
+            // Progress dots under the counter.
+            for (int dot = 0; dot < roundPassengerKinds.Count; dot++)
+            {
+                float size = dot == roundPassengerIndex ? 14f : 9f;
+                float x = 600f + (dot - (roundPassengerKinds.Count - 1) * .5f) * 22f - size * .5f;
+                MenuPresentation.Plaque(new Rect(x, 79f - size * .5f, size, size),
+                    dot <= roundPassengerIndex ? MenuPresentation.Brass : MenuPresentation.Wall, ink, 2f);
+            }
 
+            ScaleCardAround(new Vector2(600f, 513f), Mathf.LerpUnclamped(.6f, 1f, plateIn), 0f);
             Rect nameplate = new Rect(330f, 482f, 540f, 62f);
             MenuPresentation.Plaque(nameplate, MenuPresentation.Paper, brassEdge, 7f);
             MenuPresentation.Fasteners(nameplate, brassEdge);
@@ -1513,18 +1553,39 @@ namespace CrazyElevator.Managers
                 headingText, heading, ink);
             DrawLabel(new Rect(nameplate.x + 22f, nameplate.y + 33f, nameplate.width - 44f, 22f),
                 summary, label, ink);
+            GUI.matrix = fitted;
 
             if (roundPassengerTimer >= RoundPassengerSkipDelay)
             {
                 Rect confirm = new Rect(481f, 573f, 238f, 48f);
                 Color face = confirm.Contains(Event.current.mousePosition) ? MenuPresentation.Paper : MenuPresentation.Teal;
                 MenuPresentation.Plaque(confirm, face, ink, 5f);
-                DrawLabel(confirm, "NEXT", label, ink);
+                // The button fills up as the card counts down to auto-advance.
+                float fill = Mathf.Clamp01(roundPassengerTimer / RoundPassengerAutoAdvanceSeconds);
+                Panel(new Rect(confirm.x + 6f, confirm.yMax - 10f, (confirm.width - 12f) * fill, 4f),
+                    MenuPresentation.Ink);
+                bool last = roundPassengerIndex >= roundPassengerKinds.Count - 1;
+                DrawLabel(confirm, last ? "LET'S GO!" : "NEXT", label, ink);
                 string key = TutorialUsesKeyboard(actor.Seat) ? (actor.Seat == 1 ? "." : "C") : "A";
                 DrawKeyHint(new Rect(confirm.xMax + 12f, confirm.y, 48f, 48f), key);
                 if (GUI.Button(confirm, GUIContent.none, GUIStyle.none)) AdvanceRoundPassenger();
             }
             GUI.matrix = previousMatrix;
+        }
+
+        static float CardEaseOutBack(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
+        }
+
+        // Scale (and drop) the following GUI around a point given in fitted card space.
+        static void ScaleCardAround(Vector2 pivot, float scale, float drop)
+        {
+            if (Mathf.Abs(drop) > .01f)
+                GUI.matrix = GUI.matrix * Matrix4x4.Translate(new Vector3(0f, drop, 0f));
+            GUIUtility.ScaleAroundPivot(Vector2.one * scale, GUI.matrix.MultiplyPoint3x4(pivot));
         }
 
         void DrawTutorialStoryForView(Rect view)

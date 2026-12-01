@@ -1078,7 +1078,13 @@ namespace CrazyElevator.Managers
             exitStarts[rider] = start; exiting[rider] = 0;
             BeginKick(rider, figure, start, result, points);
             phaseTime = 0;
-            if (result == OffboardResult.WrongFloor)
+            if (HasFuriousRider(rider))
+            {
+                ShowActionFeedback(result == OffboardResult.WrongFloor ? "RAGE QUIT! " + points : "STORMED OFF", false, true);
+                furiousRiders.Remove(rider);
+                riderRattle.Remove(rider);
+            }
+            else if (result == OffboardResult.WrongFloor)
                 ShowActionFeedback("WRONG STOP", false, true);
             else if (result == OffboardResult.Late && points == 0)
                 ShowActionFeedback("LATE DELIVERY · 0 POINTS", false);
