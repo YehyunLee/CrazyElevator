@@ -31,7 +31,6 @@ namespace CrazyElevator.Managers
         [SerializeField] AudioClip characterConfirm;
 
         public void PlayWorldShuffle() => PlaySfx(worldShuffle);
-        // The authored shuffle covers the roulette spin, so generated ticks stay quiet.
         internal bool HasWorldShuffle => worldShuffle != null;
         public void PlayMainMenu() => PlaySfx(mainMenu);
         public void PlayPointsAwarded() => PlaySfx(pointsAwarded);
@@ -40,8 +39,8 @@ namespace CrazyElevator.Managers
 
         readonly Queue<AudioSource> idle = new Queue<AudioSource>();
         readonly List<AudioSource> all = new List<AudioSource>();
-        AudioClip worldLocked, trackTurn, warp;
-        readonly AudioClip[] rouletteTicks = new AudioClip[4];
+        AudioClip worldLocked, rouletteLock, trackTurn, warp;
+        readonly AudioClip[] rouletteTicks = new AudioClip[6];
         // Generated game-feel cues (see the "Game feel" section below).
         AudioClip boing, pop, boostWhoosh;
         readonly AudioClip[] comboCoins = new AudioClip[8];
@@ -111,6 +110,7 @@ namespace CrazyElevator.Managers
             if (Instance == this) Instance = null;
             foreach (AudioClip tick in rouletteTicks) if (tick != null) Destroy(tick);
             if (worldLocked != null) Destroy(worldLocked);
+            if (rouletteLock != null) Destroy(rouletteLock);
             if (trackTurn != null) Destroy(trackTurn);
             if (warp != null) Destroy(warp);
             if (boing != null) Destroy(boing);
@@ -241,23 +241,45 @@ namespace CrazyElevator.Managers
             return clip;
         }
 
-        // A wooden ratchet click per roulette step. progress 0..1 lowers the pitch
-        // as the wheel slows down, like a prize wheel's clicker.
+        // A short wooden detent per card. Fast ticks stay light; the slow ones
+        // near the end are lower and clearer, like a prize wheel losing speed.
         internal void PlayWorldSelectionTick(float progress = 0f)
         {
+            progress = Mathf.Clamp01(progress);
             int index = Mathf.Clamp(Mathf.FloorToInt(progress * rouletteTicks.Length), 0, rouletteTicks.Length - 1);
             if (rouletteTicks[index] == null)
             {
-                float pitch = Mathf.Lerp(1900f, 1150f, index / (float)(rouletteTicks.Length - 1));
-                rouletteTicks[index] = Synth("Roulette tick " + index, .07f, (t, p) =>
+                float blend = index / (float)(rouletteTicks.Length - 1);
+                float pitch = Mathf.Lerp(680f, 280f, blend);
+                rouletteTicks[index] = Synth("Roulette tick " + index, .04f, (t, p) =>
                 {
-                    float knock = Mathf.Sin(p(pitch)) * Mathf.Exp(-t * 70f) * .55f;
-                    float body = Mathf.Sin(2f * Mathf.PI * pitch * .5f * t) * Mathf.Exp(-t * 45f) * .25f;
-                    float click = Noise(t) * Mathf.Exp(-t * 260f) * .35f;
-                    return knock + body + click;
+                    float click = Noise(t + index * .17f) * Mathf.Exp(-t * 240f) * Mathf.Lerp(.18f, .08f, blend);
+                    float wood = Mathf.Sin(p(pitch)) * Mathf.Exp(-t * 52f) * .62f;
+                    float body = Mathf.Sin(2f * Mathf.PI * pitch * .5f * t) * Mathf.Exp(-t * 34f) * .28f;
+                    return click + wood + body;
                 });
             }
-            PlaySfx(rouletteTicks[index], Mathf.Lerp(.42f, .55f, progress));
+            PlaySfx(rouletteTicks[index], Mathf.Lerp(.3f, .56f, progress));
+        }
+
+        // The wheel seats on the chosen world: one peg, then a short fifth.
+        internal void PlayRouletteLock()
+        {
+            rouletteLock ??= Synth("Roulette lock", .4f, (t, p) =>
+            {
+                float thunk = Mathf.Sin(p(156f)) * Mathf.Exp(-t * 16f) * .72f;
+                float peg = Noise(t) * Mathf.Exp(-t * 80f) * .22f;
+                float chime = 0f;
+                if (t >= .05f)
+                {
+                    float k = t - .05f;
+                    chime = (Mathf.Sin(2f * Mathf.PI * 523.25f * k) * .4f
+                        + Mathf.Sin(2f * Mathf.PI * 784f * k) * .18f)
+                        * Mathf.Exp(-k * 6.5f) * Mathf.Min(1f, k / .006f);
+                }
+                return thunk + peg + chime;
+            });
+            PlaySfx(rouletteLock, .64f);
         }
 
         // A bright bell arpeggio (C-E-G-C) when the wheel lands on a world.

@@ -604,7 +604,6 @@ namespace CrazyElevator.Match
             ShuffleDimensionRoulette();
             lastRouletteStep = -1;
             rouletteAudioSeconds = 0f;
-            SfxManager.Instance?.PlayWorldShuffle();
             dimensionRoulette.Remove(dimensionRevealIndex);
             dimensionRoulette.Add(dimensionRevealIndex);
             dimensionRevealTime = 0f;
@@ -627,9 +626,8 @@ namespace CrazyElevator.Match
                 if (step != lastRouletteStep)
                 {
                     lastRouletteStep = step;
-                    if (dimensionRevealTime >= DimensionSpinTime) SfxManager.Instance?.PlayWorldSelected();
-                    else if (dimensionRoulette.Count > 1 && rouletteAudioSeconds <= 0f
-                        && SfxManager.Instance != null && !SfxManager.Instance.HasWorldShuffle)
+                    if (dimensionRevealTime >= DimensionSpinTime) SfxManager.Instance?.PlayRouletteLock();
+                    else if (dimensionRoulette.Count > 1 && rouletteAudioSeconds <= 0f)
                         SfxManager.Instance?.PlayWorldSelectionTick(dimensionRevealTime / DimensionSpinTime);
                 }
             }
@@ -667,10 +665,12 @@ namespace CrazyElevator.Match
         int DimensionRouletteStep(float elapsed)
         {
             int steps = dimensionRoulette.Count * 3;
-            if (elapsed >= DimensionSpinTime || steps == 0) return steps;
+            if (elapsed >= DimensionSpinTime || steps <= 0) return Mathf.Max(0, steps);
             float progress = Mathf.Clamp01(elapsed / DimensionSpinTime);
-            float eased = 1f - Mathf.Pow(1f - progress, 2.3f);
-            return Mathf.Min(steps - 2, Mathf.FloorToInt(eased * steps));
+            // Slow all the way onto the chosen world. Stopping two cards early
+            // left a silent gap, then the winner popped in under a late chime.
+            float eased = 1f - Mathf.Pow(1f - progress, 2.6f);
+            return Mathf.Min(steps - 1, Mathf.FloorToInt(eased * steps));
         }
 
         void ShuffleDimensionRoulette()
