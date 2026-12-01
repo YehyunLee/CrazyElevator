@@ -360,7 +360,7 @@ namespace CrazyElevator.Managers
             if (steer != 0 && steer != railDirection)
                 railDirection = steer;
             if (railBoost && steer != 0)
-                railVelocity = Mathf.Clamp(railVelocity + steer * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit);
+                railVelocity = ApplyBoost(railVelocity, steer, dt);
             else if (steer != 0) railVelocity = EaseTowardCruise(railVelocity, steer, dt);
             else if (!IsNpc && pendingTrackDirection != 0 && TryGetGlideToTrack(out int glide))
             {

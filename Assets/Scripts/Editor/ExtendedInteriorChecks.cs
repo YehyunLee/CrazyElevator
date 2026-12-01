@@ -3203,7 +3203,7 @@ public static class ExtendedInteriorChecks
             Call(game, "AdvanceBuildingTravel", .2f);
             Require((float)Get(game, "travelVelocity") < reversed, "Boost must accelerate after the immediate reversal.");
             Set(game, "travelFloor", 2f); Set(game, "travelVelocity", cruise); Set(game, "travelDirection", 1);
-            Input(game, pad, new GamepadState { leftStick = Vector2.right }.WithButton(GamepadButton.LeftShoulder));
+            Input(game, pad, new GamepadState { leftStick = Vector2.right }.WithButton(GamepadButton.South));
             Call(game, "AdvanceBuildingTravel", .2f);
             Require(Mathf.Abs((float)Get(game, "travelVelocity") - cruise) < .001f, "Horizontal stick input must not add vertical boost.");
             Input(game, pad, new GamepadState());

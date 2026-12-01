@@ -507,6 +507,17 @@ namespace CrazyElevator.Managers
         [Min(.1f)] public float boostAcceleration = .95f;
         [Min(.2f)] public float maximumTravelSpeed = 1.9f;
         [Range(.1f, .4f)] public float stopWindow = .24f;
+        [Header("Handling feel")]
+        [SerializeField, Range(.05f, 1.2f), Tooltip("Seconds to reach cruising speed from a standstill.")]
+        float launchSeconds = .22f;
+        [SerializeField, Range(.05f, .8f), Tooltip("Seconds to brake from cruising speed to a stop after releasing.")]
+        float brakeSeconds = .2f;
+        [SerializeField, Range(.05f, .6f), Tooltip("Seconds to stop and reverse when steering the other way.")]
+        float turnaroundSeconds = .16f;
+        [SerializeField, Range(1f, 4f), Tooltip("How much harder boost pushes than normal acceleration.")]
+        float boostAccelerationScale = 2.2f;
+        [SerializeField, Range(0f, .4f), Tooltip("Leave a landing this soon when a direction is already held.")]
+        float heldDepartureSeconds = .1f;
         float travelFloor, dockingStart, dockingSeconds = .45f;
         // Riders for this floor walk out on their own, one after another.
         const float AutoDropOffSpacing = .05f;
@@ -594,7 +605,7 @@ namespace CrazyElevator.Managers
             // Ease out from the current speed so the car visibly brakes into the floor
             // and slides sideways onto the nearest stop.
             float distance = Mathf.Abs(target - travelFloor);
-            dockingSeconds = Mathf.Clamp(2f * distance / Mathf.Max(.6f, RouteSpeed), .3f, .85f);
+            dockingSeconds = Mathf.Clamp(2f * distance / Mathf.Max(.8f, RouteSpeed), .22f, .5f);
             BeginStopLineUp(stop);
             destination = target; dockingStart = travelFloor;
             travelVelocity = 0; boostAxis = 0; boostHeld = false;
@@ -663,7 +674,7 @@ namespace CrazyElevator.Managers
             {
                 int inputDirection = boostAxis > 0f ? 1 : -1;
                 travelVelocity = boostHeld
-                    ? Mathf.Clamp(oldVelocity + inputDirection * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit)
+                    ? ApplyBoost(oldVelocity, inputDirection, dt)
                     : EaseTowardCruise(oldVelocity, inputDirection, dt);
             }
             else if (!IsNpc && pendingRailDirection != 0 && Mathf.Abs(oldVelocity) > .05f)
@@ -895,7 +906,10 @@ namespace CrazyElevator.Managers
             else CloseAndTravel();
         }
 
-        float BoardingDurationAtCurrentFloor() => AutomaticBoardingSeconds;
+        // Holding a direction at a landing means "go": leave as soon as boarding is done.
+        float BoardingDurationAtCurrentFloor()
+            => !IsNpc && !MenuManager.TutorialActive && Mathf.Abs(SeatControls.Move.y) >= .5f
+                ? Mathf.Min(AutomaticBoardingSeconds, heldDepartureSeconds) : AutomaticBoardingSeconds;
 
         // Apply missed-stop penalties, then begin travel.
         void StartMoving()
@@ -1542,7 +1556,10 @@ namespace CrazyElevator.Managers
             }
         }
         int ImpairmentLevel => !InWater || HasHandyman ? 0 : 1 + Mathf.Clamp(Mathf.FloorToInt(rustExposure / secondsPerRustLevel), 0, 2);
-        float CollisionMultiplier => collisionSlowTimer > 0 ? .42f : 1f;
+        // A hit slows the car, then speed eases back over the last part of the slow
+        // instead of snapping, so recovery feels like regaining grip.
+        float CollisionMultiplier => collisionSlowTimer > 0
+            ? Mathf.Lerp(1f, .45f, Mathf.Clamp01(collisionSlowTimer / .8f)) : 1f;
         float PassengerSpeedMultiplier
         {
             get
@@ -1590,16 +1607,37 @@ namespace CrazyElevator.Managers
         float CurrentAcceleration => boostAcceleration * AccelerationMultiplier;
         float SpeedLimit => maximumTravelSpeed * SpeedMultiplier;
 
+        // Rust and other impairments make acceleration sluggish relative to top speed.
+        float ImpairedAccelerationScale => Mathf.Clamp01(AccelerationMultiplier / Mathf.Max(.01f, SpeedMultiplier));
+
+        // Snappy launch from rest, a quick turnaround when reversing, and a gentle
+        // settle back to cruise after a boost.
         float EaseTowardCruise(float velocity, int direction, float dt)
         {
-            float acceleration = velocity * direction > CruiseSpeed ? CurrentAcceleration * 1.6f : CurrentAcceleration * .7f;
-            return Mathf.MoveTowards(velocity, direction * CruiseSpeed, acceleration * dt);
+            float cruise = CruiseSpeed;
+            float acceleration;
+            if (velocity * direction < -.01f)
+                acceleration = Mathf.Max(CurrentAcceleration * 1.8f, cruise / Mathf.Max(.02f, turnaroundSeconds));
+            else if (velocity * direction > cruise)
+                acceleration = CurrentAcceleration * 1.6f;
+            else
+                acceleration = Mathf.Max(CurrentAcceleration * .7f,
+                    cruise / Mathf.Max(.02f, launchSeconds) * ImpairedAccelerationScale);
+            return Mathf.MoveTowards(velocity, direction * cruise, acceleration * dt);
         }
 
         float EaseTowardStop(float velocity, float dt)
         {
-            float braking = Mathf.Max(CurrentAcceleration * 1.8f, CruiseSpeed * 2.5f);
+            float braking = Mathf.Max(CurrentAcceleration * 1.8f, CruiseSpeed / Mathf.Max(.02f, brakeSeconds));
             return Mathf.MoveTowards(velocity, 0f, braking * dt);
+        }
+
+        // Boost pushes hard; from rest or while reversing it first uses the snappy launch.
+        float ApplyBoost(float velocity, int direction, float dt)
+        {
+            if (velocity * direction < CruiseSpeed) velocity = EaseTowardCruise(velocity, direction, dt);
+            return Mathf.Clamp(velocity + direction * CurrentAcceleration * boostAccelerationScale * dt,
+                -SpeedLimit, SpeedLimit);
         }
 
         [Header("Passenger data")]

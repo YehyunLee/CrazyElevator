@@ -608,7 +608,7 @@ namespace CrazyElevator.Managers
             dockingStop = stop;
             dockingStartX = RouteLateralX;
             dockingTargetX = StopX(dockingStop);
-            dockingSeconds = Mathf.Clamp(Mathf.Max(dockingSeconds, Mathf.Abs(dockingTargetX - dockingStartX) / 12f), .35f, 1f);
+            dockingSeconds = Mathf.Clamp(Mathf.Max(dockingSeconds, Mathf.Abs(dockingTargetX - dockingStartX) / 18f), .22f, .6f);
             railRiding = false;
             railVelocity = 0f;
         }
