@@ -1187,7 +1187,7 @@ namespace CrazyElevator.Managers
         // The combo celebrates quick correct drop-offs without changing the score.
         void RegisterDeliveryPopup(Vector3 localPosition, OffboardResult result, int points, int contestedBonus)
         {
-            float now = Time.unscaledTime;
+            float now = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             Vector3 worldPosition = stage.TransformPoint(localPosition + Vector3.up * 1.45f);
             Vector2 viewport = ScoreFeedbackPosition(eye, worldPosition);
             if (points <= 0)
@@ -1229,7 +1229,7 @@ namespace CrazyElevator.Managers
         void QueueScoreFlight(Vector2 viewport, int points, float start)
         {
             if (points == 0) return;
-            if (points > 0 && !IsNpc) SfxManager.Instance?.PlayPointsAwarded();
+            if (points > 0 && (!IsNpc || CrazyElevator.Trailer.TrailerHooks.Active)) SfxManager.Instance?.PlayPointsAwarded();
             if (scoreFlights.Count >= 20) scoreFlights.RemoveAt(0);
             scoreFlights.Add(new ScoreFlight
             {
@@ -1246,7 +1246,7 @@ namespace CrazyElevator.Managers
             bool travel = DisplayBuildingView && exteriorCar != null;
             Vector3 source = travel ? exteriorCar.position : stage != null ? stage.position : transform.position;
             QueueScoreFlight(ScoreFeedbackPosition(travel ? exteriorCamera : eye, source),
-                -points, Time.unscaledTime);
+                -points, CrazyElevator.Trailer.TrailerTime.UnscaledTime);
         }
 
         // Match collisions use the same animated score trail as passenger
@@ -1258,7 +1258,7 @@ namespace CrazyElevator.Managers
 
             Camera sourceCamera = sceneView != null ? sceneView.exteriorCamera : null;
             if (sourceCamera == null) sourceCamera = eye;
-            QueueScoreFlight(ScoreFeedbackPosition(sourceCamera, worldPosition), points, Time.unscaledTime);
+            QueueScoreFlight(ScoreFeedbackPosition(sourceCamera, worldPosition), points, CrazyElevator.Trailer.TrailerTime.UnscaledTime);
             return true;
         }
 

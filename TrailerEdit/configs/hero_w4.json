@@ -1,0 +1,23 @@
+{
+ "outDir": "captures/hero_w4",
+ "take": "hero_w4",
+ "world": 4,
+ "round": 3,
+ "seed": 105,
+ "fps": 60,
+ "captureSeconds": 98,
+ "postRollSeconds": 3,
+ "width": 1920,
+ "height": 1080,
+ "rigs": [
+  "game",
+  "wide",
+  "crane",
+  "chaseA",
+  "chaseB",
+  "rideA",
+  "rideB",
+  "orbitA"
+ ],
+ "quality": 78
+}

@@ -187,6 +187,7 @@ namespace CrazyElevator.Managers
         public void RequestVipIntro(ElevatorManager actor, SharedRider rider)
         {
             if (actor == null || rider == null || MenuManager.TutorialActive) return;
+            if (CrazyElevator.Trailer.TrailerHooks.Active && !CrazyElevator.Trailer.TrailerHooks.Config.vipIntro) return;
             pendingAbilityIntros.Enqueue((actor, "VIP", rider));
             if (!AbilityIntroActive) StartNextAbilityIntro();
         }
@@ -356,7 +357,7 @@ namespace CrazyElevator.Managers
                     StartNextAbilityIntro();
                     return;
                 }
-                abilityIntroTime += Time.unscaledDeltaTime;
+                abilityIntroTime += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                 abilityIntroActor.AnimateAbilityIntro(abilityIntroTime);
                 if (abilityIntroTime >= (abilityIntroKind == "VIP" ? ElevatorManager.VipIntroDuration : abilityIntroKind == "HANDYMAN" ? 1.6f : AbilityIntroSeconds))
                 {
@@ -366,7 +367,7 @@ namespace CrazyElevator.Managers
                 return;
             }
             if (!MenuManager.IsOpen && !IsPaused)
-                gameplayStartCueTime = Mathf.Max(0f, gameplayStartCueTime - Time.unscaledDeltaTime);
+                gameplayStartCueTime = Mathf.Max(0f, gameplayStartCueTime - CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime);
             if (Player == null) return;
             if (MenuManager.IsOpen)
             {

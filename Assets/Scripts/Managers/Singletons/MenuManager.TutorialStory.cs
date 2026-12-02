@@ -57,7 +57,7 @@ namespace CrazyElevator.Managers
         {
             if (storySceneIndex >= storyScenes.Length) return true;
             float before = storyTime;
-            storyTime += Time.unscaledDeltaTime;
+            storyTime += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             PlayStoryCues(storyScenes[storySceneIndex], before, storyTime);
             if (storyTime >= StorySceneSeconds || StorySkipPressed())
             {

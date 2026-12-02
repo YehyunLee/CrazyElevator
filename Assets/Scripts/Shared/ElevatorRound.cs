@@ -124,7 +124,7 @@ namespace CrazyElevator.Shared
         public const float ElderlyArrivalSeconds = 1.5f;
         public const float CryingPatienceMultiplier = 1.6f;
         public const float CalmPatienceMultiplier = .5f;
-        static readonly Random DestinationRandom = new Random();
+        static readonly Random DestinationRandom = new Random(CrazyElevator.Trailer.TrailerHooks.Seed);
         public List<Rider> Riders = new List<Rider>();
         public int Seat { get; private set; }
         // -1 retains the full-building rules for previews and standalone rule checks.

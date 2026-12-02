@@ -467,6 +467,8 @@ namespace CrazyElevator.Managers
         SeatInput ReadForSeatInternal(int seat, bool splitKeyboard,
             bool ignoreTutorialLock, bool ignoreTutorialRestrictions)
         {
+            // Trailer takes are CPU-only: keys typed into the capture window must not reach the game.
+            if (CrazyElevator.Trailer.TrailerHooks.Active) return default;
             if (!ignoreTutorialLock && IsTutorialInputLocked(seat)) return default;
 
             var keyboard = Keyboard.current;
@@ -632,6 +634,11 @@ namespace CrazyElevator.Managers
 
         void Update()
         {
+            if (CrazyElevator.Trailer.TrailerHooks.Active)
+            {
+                ClearLegacyInput();
+                return;
+            }
             if (!controllerJoining && ActiveView == GameView.Menu)
                 DetectMenuInputSource();
             if (controllerJoining && (NextAvailableSeat >= 0 || keyboardMouseSeat >= 0))

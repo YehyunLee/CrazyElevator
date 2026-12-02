@@ -166,7 +166,7 @@ namespace CrazyElevator.Managers
             ShowActionFeedback("COFFEE BREAK! PATIENCE REFILLED x" + refreshed, true, true);
             EmitPuffBurst(CarTopWorld() + Vector3.up, 10, new Color32(200, 150, 100, 255), 2.5f);
             EmitSparkles(CarTopWorld(), 8, new Color32(255, 240, 210, 255));
-            if (!IsNpc) SfxManager.Instance?.PlayComboCoin(3, .45f);
+            if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayComboCoin(3, .45f);
         }
 
         // Art to show for a trickster until its own prefab has been built.
@@ -201,7 +201,7 @@ namespace CrazyElevator.Managers
                 ShowActionFeedback("VIP DELIVERED! +250 BONUS", true, true);
                 EmitConfetti(CarTopWorld(), 60, 1.2f);
                 PunchShaftZoom(1f);
-                if (!IsNpc) SfxManager.Instance?.PlayStartStinger();
+                if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayStartStinger();
             }
             // Cupid aboard: every other passenger delivered on time is a happy couple.
             if (round.HasOnboardFeature(PassengerFeature.LoveArrow) && !rider.HasFeature(PassengerFeature.LoveArrow))
@@ -234,7 +234,7 @@ namespace CrazyElevator.Managers
             expressBoostTime = ExpressSeconds;
             ShowActionFeedback("EXPRESS BOOST!", true);
             AddCarSquashImpulse(new Vector2(-1.2f, 2f));
-            if (!IsNpc) SfxManager.Instance?.PlayBoostWhoosh(.55f);
+            if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayBoostWhoosh(.55f);
         }
 
         void PaySoloTrickBonus(string label)
@@ -249,7 +249,7 @@ namespace CrazyElevator.Managers
             target.EmitSparkles(target.CarTopWorld(), 10, colour);
             target.AddCarSquashImpulse(new Vector2(1.2f, -1f));
             ShowActionFeedback(label, false);
-            if (!target.IsNpc) SfxManager.Instance?.PlayPop(.6f);
+            if ((!target.IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayPop(.6f);
         }
 
         // ---------- Inky: ink splat ----------
@@ -305,7 +305,7 @@ namespace CrazyElevator.Managers
             // The coins visibly fly from the rival's car into this player's score.
             AwardBumpPoints(stolen, target.CarTopWorld());
             ShowActionFeedback("STOLE " + stolen + " POINTS!", true, true);
-            if (!IsNpc || !target.IsNpc) SfxManager.Instance?.PlayComboCoin(6, .7f);
+            if ((!IsNpc || !target.IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayComboCoin(6, .7f);
         }
 
         // ---------- Cosmo: star strike ----------
@@ -376,7 +376,7 @@ namespace CrazyElevator.Managers
             ShowActionFeedback("+" + points + " COINS!", true);
             EmitSparkles(CarTopWorld(), 12, new Color32(255, 214, 72, 255));
             AddCarSquashImpulse(new Vector2(-.8f, 1.2f));
-            if (!IsNpc) SfxManager.Instance?.PlayComboCoin(4, .6f);
+            if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayComboCoin(4, .6f);
             NudgeJobSecurity(.1f);
         }
 
@@ -388,7 +388,7 @@ namespace CrazyElevator.Managers
             EmitSparkles(CarFeetWorld() + Vector3.up, 10, new Color32(255, 150, 60, 255));
             AddCarSquashImpulse(new Vector2(-1.4f, 2.2f));
             PunchShaftZoom(.4f);
-            if (!IsNpc) SfxManager.Instance?.PlayBoostWhoosh(.7f);
+            if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayBoostWhoosh(.7f);
         }
 
         internal void HitOilItem()
@@ -474,7 +474,7 @@ namespace CrazyElevator.Managers
             {
                 // Carrying the VIP: a big pulsing gold chip.
                 string vipText = "VIP ABOARD · +250 ON DROP";
-                float pulse = 1f + .08f * Mathf.Sin(Time.unscaledTime * 6f);
+                float pulse = 1f + .08f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 6f);
                 float vipWidth = (label.CalcSize(new GUIContent(vipText)).x + 26f * scale) * pulse;
                 Rect vipChip = new Rect(anchor.x - vipWidth * .5f, anchor.y - chipHeight * 1.3f * pulse, vipWidth, chipHeight * 1.3f * pulse);
                 MenuPresentation.Card(vipChip, new Color32(255, 205, 64, 255), true, 3f * scale);

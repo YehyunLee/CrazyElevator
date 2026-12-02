@@ -91,7 +91,7 @@ namespace CrazyElevator.Managers
             ReadDirectoryNavigation(out Vector2 move, out bool confirm, out bool back);
             UpdateDimensionPoolMouseCursor();
             bool moving = Mathf.Abs(move.y) >= .55f;
-            poolRepeatTimer -= Time.unscaledDeltaTime;
+            poolRepeatTimer -= CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             if (moving && (!poolMoveHeld || poolRepeatTimer <= 0f))
             {
                 poolSelection = (poolSelection + (move.y < 0f ? 1 : ElevatorRound.Dimensions - 1))
@@ -126,7 +126,7 @@ namespace CrazyElevator.Managers
             }
 
             bool moving = Mathf.Abs(move.y) >= .55f;
-            directoryRepeatTimer -= Time.unscaledDeltaTime;
+            directoryRepeatTimer -= CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             if (moving && (!directoryMoveHeld || directoryRepeatTimer <= 0f))
             {
                 directoryButtonSelection = move.y > 0f ? 0 : 1;
@@ -144,7 +144,7 @@ namespace CrazyElevator.Managers
             if (entry.Type == DirectoryEntryType.Passenger)
             {
                 // Passenger prefabs face -Z, toward the preview camera, at zero yaw.
-                float yaw = Mathf.Sin(Time.unscaledTime * 1.2f) * 5f;
+                float yaw = Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 1.2f) * 5f;
                 directoryPreviewModel.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
             }
         }
@@ -184,7 +184,7 @@ namespace CrazyElevator.Managers
             if (!game.SetDimensionEnabled(poolSelection, !enabled))
             {
                 poolNotice = "KEEP AT LEAST ONE DIMENSION IN THE POOL";
-                poolNoticeUntil = Time.unscaledTime + 2f;
+                poolNoticeUntil = CrazyElevator.Trailer.TrailerTime.UnscaledTime + 2f;
             }
             else
             {
@@ -229,7 +229,7 @@ namespace CrazyElevator.Managers
                 }
             }
 
-            if (!string.IsNullOrEmpty(poolNotice) && Time.unscaledTime < poolNoticeUntil)
+            if (!string.IsNullOrEmpty(poolNotice) && CrazyElevator.Trailer.TrailerTime.UnscaledTime < poolNoticeUntil)
                 GUI.Label(new Rect(350, 770, 1000, 42), poolNotice, poolNoticeText);
             int count = game != null ? game.EnabledDimensionCount : ElevatorRound.Dimensions;
             GUI.Label(new Rect(250, 810, 1200, 38),

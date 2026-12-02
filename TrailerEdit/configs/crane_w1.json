@@ -1,0 +1,19 @@
+{
+ "outDir": "captures/crane_w1",
+ "take": "crane_w1",
+ "world": 1,
+ "round": 3,
+ "seed": 102,
+ "fps": 60,
+ "captureSeconds": 5.5,
+ "recordTo": 5.0,
+ "width": 1920,
+ "height": 1080,
+ "rigs": [
+  "crane"
+ ],
+ "quality": 80,
+ "craneSeconds": 3.4,
+ "craneYaw": -35,
+ "craneHeight": 16
+}

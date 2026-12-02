@@ -225,7 +225,7 @@ namespace CrazyElevator.Managers
                     // Landing: squash down, puff dust from under the car.
                     AddCarSquashImpulse(new Vector2(2.1f, -2.9f));
                     EmitDockPuff();
-                    if (!IsNpc) SfxManager.Instance?.PlayBoing(.34f);
+                    if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayBoing(.34f);
                 }
                 else if (phase == Phase.Moving && juicePreviousPhase == Phase.Closing)
                     AddCarSquashImpulse(new Vector2(-1.1f, 1.6f));
@@ -237,7 +237,7 @@ namespace CrazyElevator.Managers
                 Vector2 velocity = ShaftRouteVelocity;
                 AddCarSquashImpulse(Mathf.Abs(velocity.x) > Mathf.Abs(velocity.y)
                     ? new Vector2(2.2f, -1.4f) : new Vector2(-1.4f, 2.2f));
-                if (!IsNpc) SfxManager.Instance?.PlayBoostWhoosh(.5f);
+                if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayBoostWhoosh(.5f);
             }
             juicePreviousBoost = boosting;
         }
@@ -492,7 +492,7 @@ namespace CrazyElevator.Managers
             AddCarSquashImpulse(new Vector2(1.1f, -1.3f));
             // Each passenger sparkles in their own colour as they hop aboard.
             EmitSparkles(CarTopWorld(), 9, rider != null ? PassengerAbilityAccent(rider) : (Color)new Color32(255, 232, 140, 255));
-            if (!IsNpc) SfxManager.Instance?.PlayPop(.42f);
+            if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayPop(.42f);
         }
 
         void JuiceDelivery(OffboardResult result, int points, int combo)
@@ -503,7 +503,7 @@ namespace CrazyElevator.Managers
                 EmitConfetti(CarTopWorld(), pieces, 1f + Mathf.Min(combo, 5) * .06f);
                 AddCarSquashImpulse(new Vector2(-1.6f, 2.4f));
                 PunchShaftZoom(combo > 1 ? .7f : .4f);
-                if (!IsNpc) SfxManager.Instance?.PlayComboCoin(Mathf.Max(1, combo), .62f);
+                if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayComboCoin(Mathf.Max(1, combo), .62f);
             }
             else if (points > 0)
             {
@@ -522,7 +522,7 @@ namespace CrazyElevator.Managers
         {
             EmitConfetti(CarTopWorld(), 16, .75f);
             AddCarSquashImpulse(new Vector2(-1.2f, 1.8f));
-            if (!IsNpc) SfxManager.Instance?.PlayComboCoin(Mathf.Clamp(completedSteps, 1, 8), .5f);
+            if ((!IsNpc) || CrazyElevator.Trailer.TrailerHooks.Active) SfxManager.Instance?.PlayComboCoin(Mathf.Clamp(completedSteps, 1, 8), .5f);
         }
 
         // ---------- Shared camera: off-screen objective pointers ----------

@@ -107,11 +107,11 @@ namespace CrazyElevator.Managers
             if (MenuManager.IsOpen) return;
             RefreshCabinCameraHome();
             sessionFadeAlpha = Mathf.MoveTowards(sessionFadeAlpha, 0f,
-                Time.unscaledDeltaTime / SessionFadeInSeconds);
+                CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime / SessionFadeInSeconds);
             if (dimensionRevealActive)
             {
                 if (paused || Match != null && Match.Paused) return;
-                TickDimensionReveal(Time.unscaledDeltaTime);
+                TickDimensionReveal(CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime);
                 return;
             }
             if (MenuManager.RoundPassengerIntroductionActive) return;
@@ -135,7 +135,7 @@ namespace CrazyElevator.Managers
             {
                 // Update is gated while the mode menu is open, so the intro
                 // starts when the player chooses a mode rather than behind it.
-                introTime += Time.unscaledDeltaTime;
+                introTime += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                 // Any confirm skips straight to the zoom into the game.
                 if (introTime > .3f && introTime < IntroRevealStart && !IsNpc
                     && (SeatControls.ConfirmPressed || SeatControls.StartPressed))
@@ -157,7 +157,7 @@ namespace CrazyElevator.Managers
             if (phase == Phase.Countdown)
             {
                 if (paused) return;
-                countdownTime += Time.unscaledDeltaTime;
+                countdownTime += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                 int number = 3 - Mathf.FloorToInt(countdownTime);
                 if (Seat == 0 && number > 0 && number != lastCountdownNumber)
                 {
@@ -882,7 +882,7 @@ namespace CrazyElevator.Managers
                 travelShakeBlend = Mathf.MoveTowards(travelShakeBlend, Mathf.Lerp(.35f, 1f, speed), dt * 2.5f);
                 if (!animateCamera) { ResetCameraMotion(); return; }
                 float strength = cabinTravelShake * travelShakeBlend;
-                float clock = Time.unscaledTime;
+                float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
                 Vector3 localShake = new Vector3(Mathf.Sin(clock * 23f), Mathf.Sin(clock * 31f) * .7f, 0) * strength;
                 eye.transform.localPosition = cabinCameraHome + cabinCameraHomeRotation * localShake;
                 eye.transform.localRotation = cabinCameraHomeRotation * Quaternion.Euler(
@@ -2408,7 +2408,7 @@ namespace CrazyElevator.Managers
 
         void Play(AudioClip sound, float volumeScale = 1f)
         {
-            if (IsNpc || sound == null) return;
+            if (IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active || sound == null) return;
             if (SfxManager.Instance != null) SfxManager.Instance.PlaySfx(sound, volumeScale);
         }
 
@@ -2679,7 +2679,7 @@ namespace CrazyElevator.Managers
                 + Mathf.Max(.45f, SpeedLimit * .28f);
             travelVelocity = direction * Mathf.Min(SpeedLimit, boostedSpeed);
             routeBoostPulse = 1f;
-            notice = IsNpc ? "CPU CAUGHT THE EXPRESS LINE" : "EXPRESS LINE! FREE SPEED BURST";
+            notice = (IsNpc && !CrazyElevator.Trailer.TrailerHooks.Active) ? "CPU CAUGHT THE EXPRESS LINE" : "EXPRESS LINE! FREE SPEED BURST";
             Play(chime, .95f);
         }
 

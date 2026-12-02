@@ -158,7 +158,7 @@ namespace CrazyElevator.Managers
             if (projected.z <= 0f) return;
             Vector2 centre = new Vector2(projected.x, Screen.height - projected.y - raise);
             if (!view.Contains(centre)) return;
-            centre.x += Mathf.Sin(Time.unscaledTime * 55f) * 6f * scale * rattleShake;
+            centre.x += Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 55f) * 6f * scale * rattleShake;
             bool furious = level >= FuriousRattle;
             bool angry = level >= AngryRattle - .001f;
             int pips = Mathf.Clamp(Mathf.CeilToInt(level - .001f), 1, 3);
@@ -168,7 +168,7 @@ namespace CrazyElevator.Managers
             string text = furious ? "RAGE QUIT!" : angry ? "RIDERS ANGRY · HALF PAY" : "RIDERS ANNOYED";
 
             // Riders' mood, shaking after each bump: face, words, and 3 bump pips.
-            float pulse = 1f + .14f * rattleShake + (furious ? .07f * Mathf.Sin(Time.unscaledTime * 12f) : 0f);
+            float pulse = 1f + .14f * rattleShake + (furious ? .07f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 12f) : 0f);
             var measure = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(1, Mathf.RoundToInt(15f * scale)) };
             GameTypography.Apply(measure, true);
             float textWidth = measure.CalcSize(new GUIContent(text)).x / Mathf.Max(.01f, scale);

@@ -825,7 +825,7 @@ namespace CrazyElevator.Managers
             // The surge (~.24) fills most of the cabin; the rust level sits around the knees.
             float fill = Mathf.Clamp01(height * 3.4f) * .88f;
             float fade = Mathf.Clamp01(height / .035f);
-            float clock = Time.unscaledTime;
+            float clock = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             float wave = Mathf.Sin(clock * 4.5f) * car.height * .02f;
             float waterTop = car.yMax - car.height * fill + wave;
             Color old = GUI.color;
@@ -867,7 +867,7 @@ namespace CrazyElevator.Managers
             float blendOut = 1f - Mathf.Clamp01(cameraViewBlend);
             if (blendOut <= .01f) return;
             float fade = Mathf.Clamp01(height / .035f);
-            float wave = Mathf.Sin(Time.unscaledTime * 4.5f) * view.height * .008f;
+            float wave = Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 4.5f) * view.height * .008f;
             float waterTop = view.height * (1f - height) + wave;
             Color old = GUI.color;
             GUI.color = new Color(.08f, .72f, .82f, .48f * fade * blendOut);
@@ -879,7 +879,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < 24; i++)
             {
                 float x = view.x + i * segmentWidth;
-                float crest = Mathf.Sin(i * .82f + Time.unscaledTime * 5f) * view.height * .006f;
+                float crest = Mathf.Sin(i * .82f + CrazyElevator.Trailer.TrailerTime.UnscaledTime * 5f) * view.height * .006f;
                 GUI.DrawTexture(new Rect(x, waterTop + crest, segmentWidth * .72f, Mathf.Max(2f, view.height * .006f)), Texture2D.whiteTexture);
             }
             GUI.color = old;
@@ -1013,7 +1013,7 @@ namespace CrazyElevator.Managers
         // Reward tokens fly from the delivery point to this player's score tile.
         public void DrawScoreFlights(float viewWidth, float viewHeight, Vector2 scoreAnchor)
         {
-            float now = Time.unscaledTime;
+            float now = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             for (int i = scoreFlights.Count - 1; i >= 0; i--)
                 if (now - scoreFlights[i].StartedAt >= ScoreFlightDuration)
                     scoreFlights.RemoveAt(i);
@@ -1150,7 +1150,7 @@ namespace CrazyElevator.Managers
         // Screen-space points stay readable while the 3D passenger exits.
         void DrawDeliveryPopups(float viewWidth, float viewHeight)
         {
-            float now = Time.unscaledTime;
+            float now = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             for (int i = deliveryPopups.Count - 1; i >= 0; i--)
                 if (now - deliveryPopups[i].StartedAt >= DeliveryPopupDuration)
                     deliveryPopups.RemoveAt(i);
@@ -1254,8 +1254,9 @@ namespace CrazyElevator.Managers
             IntroOverlay();
         }
 
-        // A stylised 2D stage for the title: deep purple with slowly turning
-        // sunburst rays. It fades out quickly once the logo has left.
+        // A stylised 2D stage for the title: a deep purple elevator shaft. Guide
+        // rails run up the screen and floor lines slide down past them, as if the
+        // camera were riding up. It fades out quickly once the logo has left.
         void DrawIntroBackground()
         {
             float reveal = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
@@ -1266,27 +1267,34 @@ namespace CrazyElevator.Managers
             Matrix4x4 previousMatrix = GUI.matrix;
             GUI.color = new Color(1f, 1f, 1f, alpha);
             Panel(new Rect(0f, 0f, w, h), new Color32(36, 26, 52, 255));
-            // Rays from the logo's landing spot.
             Vector2 centre = new Vector2(w * .5f, h * .4f);
-            float length = Mathf.Sqrt(w * w + h * h);
-            float spin = introTime * 9f;
-            for (int i = 0; i < 16; i++)
-            {
-                GUI.matrix = previousMatrix * Matrix4x4.TRS(centre, Quaternion.Euler(0f, 0f, spin + i * 22.5f), Vector3.one)
-                    * Matrix4x4.Translate(-centre);
-                // Each ray is a long thin wedge drawn as a widening stack of strips.
-                for (int strip = 0; strip < 6; strip++)
+            // Floor slabs pass through both shafts every ~third of the screen, easing
+            // to a stop as the logo lands.
+            float floorGap = h * .34f;
+            float ride = introTime < 1.12f ? introTime * h * .55f
+                : 1.12f * h * .55f + (1f - Mathf.Exp(-(introTime - 1.12f) * 3f)) * h * .18f;
+            float firstFloor = Mathf.Repeat(ride, floorGap) - floorGap;
+            for (float y = firstFloor; y < h + floorGap; y += floorGap)
+                foreach (float shaft in new[] { .235f, .765f })
                 {
-                    float from = length * strip / 6f, width = 6f + strip * 26f;
-                    Panel(new Rect(centre.x + from, centre.y - width * .5f, length / 6f + 1f, width),
-                        new Color(.31f, .22f, .43f, .55f));
+                    Rect slab = new Rect(w * (shaft - .075f), y, w * .15f, h * .04f);
+                    Panel(slab, new Color(.2f, .14f, .29f, .75f * alpha));
+                    Panel(new Rect(slab.x, slab.y, slab.width, h * .005f), new Color(.45f, .34f, .58f, .45f * alpha));
                 }
-            }
+            // Guide rails and cables of two shafts, either side of the logo.
+            float[] rails = { .2f, .27f, .73f, .8f };
+            foreach (float x in rails)
+                Panel(new Rect(w * x - 4f, 0f, 8f, h), new Color(.36f, .26f, .48f, .4f * alpha));
+            foreach (float x in new[] { .235f, .765f })
+                Panel(new Rect(w * x - 1f, 0f, 2f, h), new Color(.44f, .34f, .56f, .3f * alpha));
             GUI.matrix = previousMatrix;
-            // A soft glow behind the logo and a vignette at the edges.
-            float glow = Mathf.Min(w, h) * .55f;
-            GUI.DrawTexture(new Rect(centre.x - glow, centre.y - glow, glow * 2f, glow * 2f), Texture2D.whiteTexture,
-                ScaleMode.StretchToFill, true, 0f, MenuPresentation.DisplayColor(new Color(1f, .78f, .45f, .08f * alpha)), 0f, glow);
+            // Warm light down the middle of the shaft, brightest behind the logo,
+            // and darker bands top and bottom.
+            for (int band = 0; band < 3; band++)
+            {
+                float half = w * (.17f - band * .045f);
+                Panel(new Rect(centre.x - half, 0f, half * 2f, h), new Color(1f, .78f, .45f, .035f * alpha));
+            }
             Panel(new Rect(0f, 0f, w, h * .06f), new Color(0f, 0f, 0f, .25f));
             Panel(new Rect(0f, h * .94f, w, h * .06f), new Color(0f, 0f, 0f, .25f));
             GUI.color = previous;

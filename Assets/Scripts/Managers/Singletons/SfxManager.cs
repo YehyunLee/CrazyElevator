@@ -101,7 +101,7 @@ namespace CrazyElevator.Managers
                 ambience.Play();
             }
             if (atmosphere != null && !ambience.isPlaying) ambience.Play();
-            ambience.volume = Mathf.MoveTowards(ambience.volume, target, Time.unscaledDeltaTime * .35f);
+            ambience.volume = Mathf.MoveTowards(ambience.volume, target, CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime * .35f);
             if (atmosphere == null && ambience.volume <= 0f && ambience.isPlaying) ambience.Stop();
         }
 
@@ -460,10 +460,10 @@ namespace CrazyElevator.Managers
             AudioSource motor = motorSources[seat];
             float target = speed01 <= .01f ? 0f : sfxVolume * loudness * (.05f + .16f * speed01 + (boosting ? .05f : 0f));
             float pitch = .72f + .55f * speed01 + (boosting ? .18f : 0f) + (rail ? .06f : 0f);
-            float dt = Time.unscaledDeltaTime;
+            float dt = CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             motor.volume = Mathf.MoveTowards(motor.volume, target, dt * .9f);
             motor.pitch = Mathf.MoveTowards(motor.pitch, pitch, dt * 2.2f);
-            motorUpdatedAt[seat] = Time.unscaledTime;
+            motorUpdatedAt[seat] = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             if (!motor.isPlaying) motor.Play();
         }
 
@@ -472,8 +472,8 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < motorSources.Length; i++)
             {
                 AudioSource motor = motorSources[i];
-                if (motor == null || Time.unscaledTime - motorUpdatedAt[i] < .15f) continue;
-                motor.volume = Mathf.MoveTowards(motor.volume, 0f, Time.unscaledDeltaTime * 1.5f);
+                if (motor == null || CrazyElevator.Trailer.TrailerTime.UnscaledTime - motorUpdatedAt[i] < .15f) continue;
+                motor.volume = Mathf.MoveTowards(motor.volume, 0f, CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime * 1.5f);
             }
         }
 
@@ -567,6 +567,7 @@ namespace CrazyElevator.Managers
         {
             if (clip == null) return;
             AudioSource source = idle.Count > 0 ? idle.Dequeue() : all[0];
+            CrazyElevator.Trailer.TrailerDirector.OnSfx(clip, Mathf.Clamp01(volumeScale) * source.volume);
             source.PlayOneShot(clip, Mathf.Clamp01(volumeScale));
             if (!idle.Contains(source)) idle.Enqueue(source);
         }

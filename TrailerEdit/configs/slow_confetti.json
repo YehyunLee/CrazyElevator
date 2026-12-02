@@ -1,0 +1,33 @@
+{
+ "outDir": "captures/slow_confetti",
+ "take": "slow_confetti",
+ "world": 3,
+ "round": 3,
+ "seed": 104,
+ "fps": 60,
+ "captureSeconds": 38.11666666666667,
+ "postRollSeconds": 30,
+ "recordFrom": 31.65,
+ "recordTo": 37.61666666666667,
+ "width": 1920,
+ "height": 1080,
+ "rigs": [
+  "chaseA",
+  "rideA",
+  "orbitA",
+  "wide"
+ ],
+ "quality": 80,
+ "speedFrames": [
+  1959,
+  1971,
+  2191,
+  2197
+ ],
+ "speedValues": [
+  1.0,
+  0.22,
+  0.22,
+  1.0
+ ]
+}

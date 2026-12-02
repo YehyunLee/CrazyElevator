@@ -23,7 +23,7 @@ namespace CrazyElevator.Managers
         readonly List<string> roundPassengerKinds = new List<string>();
         const float RoundPassengerSkipDelay = .7f;
         // Cards advance on their own after this long; confirm skips ahead sooner.
-        const float RoundPassengerAutoAdvanceSeconds = 6f;
+        static float RoundPassengerAutoAdvanceSeconds => CrazyElevator.Trailer.TrailerHooks.Active ? CrazyElevator.Trailer.TrailerHooks.Config.cardSeconds : 6f;
         // Passenger types already shown this session are not shown again before
         // later rounds or rematches. Restarting the game shows them all again.
         static readonly HashSet<string> introducedRoundPassengerKinds = new HashSet<string>();
@@ -361,7 +361,7 @@ namespace CrazyElevator.Managers
                     continue;
                 if (tutorialSteps[i] < 0)
                 {
-                    tutorialPracticeTimes[i] += Time.unscaledDeltaTime;
+                    tutorialPracticeTimes[i] += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                     if (tutorialPracticeTimes[i] >= TutorialPracticeSeconds)
                         BeginTutorialCardTransition(i, 0, true);
                     continue;
@@ -370,11 +370,11 @@ namespace CrazyElevator.Managers
                 int step = tutorialSteps[i];
                 if (step == TutorialWaitingStep)
                 {
-                    tutorialCompletionTimes[i] += Time.unscaledDeltaTime;
+                    tutorialCompletionTimes[i] += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                     continue;
                 }
 
-                tutorialStepSettledTimes[i] += Time.unscaledDeltaTime;
+                tutorialStepSettledTimes[i] += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                 if (TutorialStepCompletedForActor(i, step))
                     CompleteTutorialStep(i);
             }
@@ -411,7 +411,7 @@ namespace CrazyElevator.Managers
                 case 4:
                     if (tutorialBoostCompleted[index]) return true;
                     if (actor.MovingInShaft && actor.BoostActive)
-                        tutorialBoostSeconds[index] += Time.unscaledDeltaTime;
+                        tutorialBoostSeconds[index] += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
                     if (tutorialBoostSeconds[index] >= .5f)
                         tutorialBoostCompleted[index] = true;
                     return tutorialBoostCompleted[index];
@@ -498,7 +498,7 @@ namespace CrazyElevator.Managers
         {
             ElevatorManager actor = tutorialActors[index];
             int step = tutorialSteps[index];
-            tutorialCelebratedAt[index] = Time.unscaledTime;
+            tutorialCelebratedAt[index] = CrazyElevator.Trailer.TrailerTime.UnscaledTime;
             tutorialStepsCompleted[index]++;
             actor.CelebrateTutorialStep(tutorialStepsCompleted[index]);
             int nextStep = step + 1;
@@ -651,7 +651,7 @@ namespace CrazyElevator.Managers
 
         void UpdateTutorialCardMotion(int index)
         {
-            tutorialCardMotionTimes[index] += Time.unscaledDeltaTime;
+            tutorialCardMotionTimes[index] += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             if (tutorialCardMotionTimes[index] < TutorialCardTravelSeconds) return;
 
             if (tutorialCardMotions[index] == TutorialCardMotion.Exiting)
@@ -738,11 +738,12 @@ namespace CrazyElevator.Managers
         }
 
         bool HasRoundPassengerViewer(int seat) =>
-            roundPassengerActors[seat] != null && !roundPassengerActors[seat].IsNpc;
+            roundPassengerActors[seat] != null && (!roundPassengerActors[seat].IsNpc
+                || CrazyElevator.Trailer.TrailerHooks.Active && CrazyElevator.Trailer.TrailerHooks.Config.cards);
 
         void UpdateTutorialFinale()
         {
-            tutorialFinaleTimer += Time.unscaledDeltaTime;
+            tutorialFinaleTimer += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             switch (tutorialFinalePhase)
             {
                 case TutorialFinalePhase.Collision:
@@ -845,7 +846,7 @@ namespace CrazyElevator.Managers
 
         void UpdateRoundPassengerIntroduction()
         {
-            roundPassengerTimer += Time.unscaledDeltaTime;
+            roundPassengerTimer += CrazyElevator.Trailer.TrailerTime.UnscaledDeltaTime;
             roundPassengerPreviewActor?.AnimateRoundPassengerDemo(roundPassengerTimer);
             if (PassengerGalleryNextPressed() || roundPassengerTimer >= RoundPassengerAutoAdvanceSeconds)
                 AdvanceRoundPassenger();
@@ -1091,7 +1092,7 @@ namespace CrazyElevator.Managers
 
         void DrawTutorialNiceStamp(Rect card, int index, Color accent)
         {
-            float age = Time.unscaledTime - tutorialCelebratedAt[index];
+            float age = CrazyElevator.Trailer.TrailerTime.UnscaledTime - tutorialCelebratedAt[index];
             if (age < 0f || age > .9f) return;
             float pop = EaseOutBack01(Mathf.Clamp01(age / .22f));
             float alpha = 1f - Mathf.Clamp01((age - .6f) / .3f);
@@ -1178,7 +1179,7 @@ namespace CrazyElevator.Managers
 
         void DrawTutorialInputCap(Rect rect, string key, Color accent, bool active, bool complete)
         {
-            float pulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 5f);
+            float pulse = .5f + .5f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 5f);
             if (active)
             {
                 Color glow = accent;
@@ -1266,7 +1267,7 @@ namespace CrazyElevator.Managers
             float y = (Screen.height - point.y - view.y) / scale;
             // The guide below the card handles floors outside the visible area.
             if (x < 60f || x > view.width / scale - 60f || y < card.yMax + 70f || y > view.height / scale - 45f) return false;
-            float bounce = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f)) * 5f;
+            float bounce = Mathf.Abs(Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 4f)) * 5f;
             Rect marker = new Rect(x - 55f, y - 62f - bounce, 110f, 42f);
             MenuPresentation.HudPlate(marker, MenuPresentation.Brass);
             var style = new GUIStyle(cardTitle) { fontSize = 23, alignment = TextAnchor.MiddleCenter,
@@ -1285,7 +1286,7 @@ namespace CrazyElevator.Managers
             float x = Mathf.Clamp((target.x - view.x) / scale, 60f, view.width / scale - 60f);
             float y = Mathf.Clamp((Screen.height - target.y - view.y - 76f) / scale,
                 view.height / scale * .42f, view.height / scale - 90f);
-            float pulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 5f);
+            float pulse = .5f + .5f * Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 5f);
             var background = new Rect(x - 52f, y, 104f, 55f);
             MenuPresentation.HudPlate(background, MenuPresentation.Brass);
             var label = new GUIStyle(cardTitle)
@@ -1398,7 +1399,7 @@ namespace CrazyElevator.Managers
                 new Vector3(scale, scale, 1f));
 
             const float arrowWidth = 132f;
-            float march = Mathf.Sin(Time.unscaledTime * 5.5f) * 8f * direction;
+            float march = Mathf.Sin(CrazyElevator.Trailer.TrailerTime.UnscaledTime * 5.5f) * 8f * direction;
             Rect rect = new Rect((600f - arrowWidth) * .5f + march, 0f, arrowWidth, 78f);
             DrawTutorialDirectionArrow(rect, direction, MenuPresentation.Paper);
             GUI.matrix = previous;

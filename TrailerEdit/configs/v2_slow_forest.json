@@ -1,0 +1,38 @@
+{
+ "outDir": "captures/v2_slow_forest",
+ "take": "v2_slow_forest",
+ "world": 3,
+ "round": 3,
+ "seed": 104,
+ "fps": 60,
+ "captureSeconds": 58.36666666666667,
+ "postRollSeconds": 30,
+ "recordFrom": 48.28333333333333,
+ "recordTo": 57.86666666666667,
+ "width": 1920,
+ "height": 1080,
+ "rigs": [
+  "chaseA",
+  "chaseB",
+  "rideA",
+  "rideB",
+  "orbitA"
+ ],
+ "quality": 80,
+ "speedFrames": [
+  3017,
+  3029,
+  3259,
+  3271,
+  3316,
+  3322
+ ],
+ "speedValues": [
+  1.0,
+  0.16,
+  0.16,
+  0.05,
+  0.05,
+  1.0
+ ]
+}

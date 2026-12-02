@@ -1,0 +1,18 @@
+{
+ "outDir": "captures/v3_game_w4",
+ "take": "v3_game_w4",
+ "world": 4,
+ "round": 3,
+ "seed": 105,
+ "fps": 60,
+ "captureSeconds": 98,
+ "postRollSeconds": 3,
+ "width": 1920,
+ "height": 1080,
+ "rigs": [
+  "game"
+ ],
+ "quality": 80,
+ "recordFrom": 0.0,
+ "recordTo": 0
+}

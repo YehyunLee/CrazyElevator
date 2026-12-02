@@ -123,7 +123,7 @@ namespace CrazyElevator.Managers
         }
 
         public bool DimensionRevealConfirmed => dimensionRevealConfirmClicked
-            || (!IsNpc && SeatControls.ConfirmPressed);
+            || (!IsNpc && SeatControls.ConfirmPressed) || CrazyElevator.Trailer.TrailerHooks.Active;
 
         const int LineupSlots = 3;
         const float LineupSlotWidth = 5.6f;
