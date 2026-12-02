@@ -1070,14 +1070,14 @@ namespace CrazyElevator.Managers
                     ? MenuPresentation.Coral : MenuPresentation.Teal;
                 if (step == LateralTravelStep && TutorialLateralStopsReached(index) && !tutorialRejoinedShaft[index])
                     DrawTutorialShaftMarker(pixelView, actor, scale);
+                if (step == LateralTravelStep && motion == TutorialCardMotion.Settled && !tutorialRejoinedShaft[index])
+                    DrawTutorialLateralGuide(pixelView, card, index, scale);
                 if (step == 5 && !actor.TutorialStopInProgress)
                 {
                     if (tutorialTargetFloor[index] >= 0 && !DrawTutorialFloorMarker(pixelView, card, index, scale)
                         && TutorialStopDirection(index) != 0)
                         DrawTutorialStopGuide(view, card, index);
                 }
-                if (step == LateralTravelStep && motion == TutorialCardMotion.Settled)
-                    DrawTutorialLateralGuide(view, index, top);
 
                 // Cards pop in with a little overshoot; finished steps get a stamp.
                 float pop = motion == TutorialCardMotion.Entering ? EaseOutBack01(entrance)
@@ -1286,7 +1286,14 @@ namespace CrazyElevator.Managers
 
         void DrawTutorialShaftMarker(Rect view, ElevatorManager actor, float scale)
         {
-            if (!actor.TryGetTutorialShaftScreenPosition(out Vector3 target)) return;
+            if (actor.TryGetTutorialShaftScreenPosition(out Vector3 target))
+                DrawTutorialTrackMarker(view, target, "SHAFT", scale);
+        }
+
+        // A plate over a spot on the track with a bouncing arrow under it. When the spot is
+        // off screen the plate sits on that edge and the arrow points the way.
+        void DrawTutorialTrackMarker(Rect view, Vector3 target, string text, float scale)
+        {
             float x = Mathf.Clamp((target.x - view.x) / scale, 60f, view.width / scale - 60f);
             float y = Mathf.Clamp((Screen.height - target.y - view.y - 76f) / scale,
                 view.height / scale * .42f, view.height / scale - 90f);
@@ -1300,7 +1307,7 @@ namespace CrazyElevator.Managers
                 wordWrap = false
             };
             label.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Paper);
-            GUI.Label(new Rect(background.x, background.y + 2f, background.width, 23f), "SHAFT", label);
+            GUI.Label(new Rect(background.x, background.y + 2f, background.width, 23f), text, label);
             label.fontSize = 30;
             label.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Brass);
             string arrow = target.x < view.x + 60f * scale ? "←"
@@ -1390,23 +1397,50 @@ namespace CrazyElevator.Managers
             return texture;
         }
 
-        void DrawTutorialLateralGuide(Rect view, int index, float cardTop)
+        // Moving sideways: a big arrow beside the car with the key to press, and the next
+        // stop lit up on the track. Both stay below the instruction card.
+        void DrawTutorialLateralGuide(Rect pixelView, Rect card, int index, float scale)
         {
-            if (TutorialLateralStopsReached(index)) return;
-            int direction = TutorialLateralDirection(index);
-            float width = Mathf.Min(400f, view.width - 36f);
-            float scale = width / 600f;
-            float top = Mathf.Max(8f, Mathf.Min(view.height * .3f, cardTop - 92f * scale - 18f));
-            Matrix4x4 previous = GUI.matrix;
-            GUI.matrix = previous * Matrix4x4.TRS(
-                new Vector3((view.width - width) * .5f, top, 0f), Quaternion.identity,
-                new Vector3(scale, scale, 1f));
+            ElevatorManager actor = tutorialActors[index];
+            Camera camera = actor != null ? actor.ShaftCamera : null;
+            if (camera == null || !camera.enabled) return;
+            bool rejoin = TutorialLateralStopsReached(index);
+            if (!rejoin && actor.TryGetTutorialStopScreenPosition(
+                    TutorialLateralStops[tutorialLateralGoalsReached[index]], out Vector3 goal))
+                DrawTutorialTrackMarker(pixelView, goal, "HERE", scale);
 
-            const float arrowWidth = 132f;
-            float march = Mathf.Sin(Time.unscaledTime * 5.5f) * 8f * direction;
-            Rect rect = new Rect((600f - arrowWidth) * .5f + march, 0f, arrowWidth, 78f);
-            DrawTutorialDirectionArrow(rect, direction, MenuPresentation.Paper);
+            // Once on the shaft line the car only needs to go up or down to rejoin.
+            bool vertical = rejoin && actor.TutorialReadyToRejoin;
+            int direction = vertical ? actor.TutorialRejoinVerticalDirection
+                : rejoin ? actor.TutorialShaftDirection : TutorialLateralDirection(index);
+            Vector3 car = camera.WorldToScreenPoint(actor.ShaftWorldPosition);
+            if (car.z <= 0f) return;
+            float width = pixelView.width / scale, height = pixelView.height / scale;
+            float x = (car.x - pixelView.x) / scale;
+            float y = (Screen.height - car.y - pixelView.y) / scale;
+            float march = (.5f + .5f * Mathf.Sin(Time.unscaledTime * 6f)) * 10f;
+            Vector2 centre = vertical
+                ? new Vector2(x + 64f, y - direction * (14f + march))
+                : new Vector2(x + direction * (84f + march), y - 6f);
+            centre.x = Mathf.Clamp(centre.x, 70f, width - 70f);
+            centre.y = Mathf.Clamp(centre.y, card.yMax + (vertical ? 70f : 92f), height - 46f);
+
+            const float arrowWidth = 112f, arrowHeight = 66f;
+            Rect rect = new Rect(centre.x - arrowWidth * .5f, centre.y - arrowHeight * .5f, arrowWidth, arrowHeight);
+            Matrix4x4 previous = GUI.matrix;
+            if (vertical)
+                GUI.matrix = previous * Matrix4x4.Translate(centre) * Matrix4x4.Rotate(
+                    Quaternion.Euler(0f, 0f, direction > 0 ? -90f : 90f)) * Matrix4x4.Translate(-centre);
+            DrawTutorialDirectionArrow(rect, vertical ? 1 : direction, MenuPresentation.Paper);
             GUI.matrix = previous;
+
+            // The key to press rides on a badge beside the arrow.
+            Vector2 badge = vertical ? centre + new Vector2(arrowHeight * .5f + 28f, 0f)
+                : centre - new Vector2(0f, arrowHeight * .5f + 24f);
+            Rect key = new Rect(badge.x - 23f, badge.y - 20f, 46f, 40f);
+            MenuPresentation.HudPlate(key, MenuPresentation.Brass);
+            DrawTutorialText(key, TutorialExampleKey(LateralTravelStep, actor.Seat, index), cardTitle, 26,
+                MenuPresentation.Paper);
         }
 
         void DrawTutorialDirectionArrow(Rect rect, int direction, Color fill)

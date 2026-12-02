@@ -195,6 +195,18 @@ namespace CrazyElevator.Managers
             return screen.z > 0f;
         }
 
+        // A side stop on the floor the car is riding (the tutorial lights up the next one).
+        public bool TryGetTutorialStopScreenPosition(int stop, out Vector3 screen)
+        {
+            screen = default;
+            Camera camera = ShaftCamera;
+            if (camera == null || !camera.enabled || exteriorCar == null
+                || exteriorCar.parent == null) return false;
+            Vector3 local = CrazyTravelLocalPosition(StopWorldX(stop), OnFloorRail ? railFloor : travelFloor);
+            screen = camera.WorldToScreenPoint(exteriorCar.parent.TransformPoint(local));
+            return screen.z > 0f;
+        }
+
         // The two centre shafts plus the lane-change space between them.
         bool OnMainShaft(float x) => x >= LeftShaftX - ShaftAlignReach && x <= RightShaftX + ShaftAlignReach;
 
