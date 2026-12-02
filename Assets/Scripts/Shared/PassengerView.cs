@@ -50,6 +50,59 @@ namespace CrazyElevator.Shared
             }
         }
 
+        static Material outlineMaterial;
+
+        // A dark edge drawn around every solid part, so riders stand out from the world behind them.
+        internal void ApplyOutline()
+        {
+            if (outlineMaterial == null)
+            {
+                Shader shader = Shader.Find("Crazy Elevator/Passenger Outline");
+                if (shader == null) return;
+                outlineMaterial = new Material(shader) { name = "Passenger outline", hideFlags = HideFlags.DontSave };
+            }
+            foreach (Renderer part in GetComponentsInChildren<Renderer>(true))
+            {
+                if (part.TryGetComponent<TextMesh>(out _) || part.GetComponent<PassengerOutlineEdge>() != null) continue;
+                Material[] slots = part.sharedMaterials;
+                bool solid = slots.Length > 0;
+                foreach (Material slot in slots)
+                    solid &= slot != null && slot.renderQueue < 2450;
+                if (!solid) continue;
+
+                var edge = new GameObject(part.name + " outline") { layer = part.gameObject.layer };
+                edge.transform.SetParent(part.transform, false);
+                Renderer edgeRenderer;
+                if (part is SkinnedMeshRenderer skinned && skinned.sharedMesh != null)
+                {
+                    var copy = edge.AddComponent<SkinnedMeshRenderer>();
+                    copy.sharedMesh = skinned.sharedMesh;
+                    copy.bones = skinned.bones;
+                    copy.rootBone = skinned.rootBone;
+                    copy.localBounds = skinned.localBounds;
+                    edgeRenderer = copy;
+                }
+                else if (part is MeshRenderer && part.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
+                {
+                    edge.AddComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+                    edgeRenderer = edge.AddComponent<MeshRenderer>();
+                }
+                else
+                {
+                    Destroy(edge);
+                    continue;
+                }
+                int count = edgeRenderer is SkinnedMeshRenderer s ? s.sharedMesh.subMeshCount
+                    : edge.GetComponent<MeshFilter>().sharedMesh.subMeshCount;
+                var edgeSlots = new Material[Mathf.Max(1, count)];
+                for (int i = 0; i < edgeSlots.Length; i++) edgeSlots[i] = outlineMaterial;
+                edgeRenderer.sharedMaterials = edgeSlots;
+                edgeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                edgeRenderer.receiveShadows = false;
+                edge.AddComponent<PassengerOutlineEdge>().source = part;
+            }
+        }
+
         static bool CanRefinish(Material material)
         {
             if (material == null || material.shader == null || material.renderQueue >= 2450
@@ -77,6 +130,22 @@ namespace CrazyElevator.Shared
         {
             GameTypography.Apply(speech);
             GameTypography.Apply(destination, true);
+        }
+    }
+
+    // Keeps an outline hidden whenever the part it traces is hidden.
+    public sealed class PassengerOutlineEdge : MonoBehaviour
+    {
+        public Renderer source;
+        Renderer edge;
+
+        void Awake() => edge = GetComponent<Renderer>();
+
+        void LateUpdate()
+        {
+            if (edge == null) return;
+            if (source == null) { Destroy(gameObject); return; }
+            edge.enabled = source.enabled;
         }
     }
 }

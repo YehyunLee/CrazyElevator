@@ -1476,6 +1476,7 @@ namespace CrazyElevator.Managers
             foreach (Renderer jacket in view.jackets)
                 if (jacket != null) jacket.sharedMaterial = jacketMaterial;
             view.ApplyMatteFinish(passengerFinishes);
+            view.ApplyOutline();
             return view;
         }
 
