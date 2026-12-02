@@ -485,7 +485,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < chips.Length && chips[i] != null && first != null; i++)
             {
                 string text = PowerChipText(chips[i]);
-                float width = label.CalcSize(new GUIContent(text)).x + 18f * scale;
+                float width = label.CalcSize(new GUIContent(text)).x + 28f * scale;
                 Rect chip = new Rect(anchor.x - width * .5f, anchor.y - used - chipHeight, width, chipHeight);
                 MenuPresentation.Card(chip, PassengerAbilityAccent(chips[i]), false, 2f * scale);
                 MenuPresentation.Label(chip, new GUIContent(text), label, MenuPresentation.Ink);

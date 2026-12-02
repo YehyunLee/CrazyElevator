@@ -89,7 +89,7 @@ namespace CrazyElevator.Managers
             expressBoostTime = SecondChanceSeconds;
             secondChancePending = true;
             jobSecurity = 1f;
-            ShowActionFeedback("SECOND CHANCE! SPEED BOOST + DOUBLE POINTS NEXT DROP", true, true);
+            ShowActionFeedback("SPEED BOOST + 2× POINTS NEXT DROP", true, true);
             EmitConfetti(CarTopWorld(), 24, .9f);
             AddCarSquashImpulse(new Vector2(-1.4f, 2.2f));
         }

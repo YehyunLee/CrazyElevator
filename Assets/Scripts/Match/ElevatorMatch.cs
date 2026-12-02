@@ -1845,11 +1845,14 @@ namespace CrazyElevator.Match
                 { fontSize = Mathf.Clamp(Mathf.RoundToInt(view.width * .032f), 13, 20), wordWrap = false };
             if (contestMessageTimes[seat] > 0f || eventMessageTime > 0f && (!SharedShaftView || seat == 0))
             {
-                float messageY = Mathf.Max(hintTop, view.y + view.height * .18f);
+                float messageY = Mathf.Max(hintTop, SharedShaftHudBottom + hudGap);
                 Rect message = new Rect(view.x + view.width * .15f, messageY, view.width * .7f, 38f);
                 Fill(message, new Color(Ink.r, Ink.g, Ink.b, .88f));
                 label.normal.textColor = contestMessageTimes[seat] > 0f ? Gold : Coral;
-                GUI.Label(message, contestMessageTimes[seat] > 0f ? contestMessages[seat] : eventMessage, label);
+                var content = new GUIContent(contestMessageTimes[seat] > 0f ? contestMessages[seat] : eventMessage);
+                while (label.fontSize > 1 && label.CalcSize(content).x > message.width - 12f)
+                    label.fontSize--;
+                GUI.Label(message, content, label);
             }
             else if (!SharedShaftView && !actor.Traveling && actor.NearestDuelPickup() is SharedRider pickup
                 && (actor.DiscreteFloor != pickup.Origin || actor.DiscreteStop != pickup.OriginStop))

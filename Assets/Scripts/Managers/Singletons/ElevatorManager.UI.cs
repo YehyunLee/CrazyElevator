@@ -1128,6 +1128,8 @@ namespace CrazyElevator.Managers
             float height = (actionFeedbackEmphasized ? 56f : 44f) * scale;
             // Clear the match collision banner and any passenger introduction card.
             float minimumY = (activeEncounterCard != null ? 260f : 154f) * scale;
+            if (Match != null)
+                minimumY = Mathf.Max(minimumY, Match.SharedShaftHudBottom + 54f - Match.ViewRect(Seat).y);
             float y = Mathf.Clamp(Mathf.Max(minimumY, viewHeight * .18f) + (1f - entrance) * 12f * scale,
                 0f, Mathf.Max(0f, viewHeight - height - 8f));
             Rect cue = new Rect((viewWidth - width) * .5f, y, width, height);

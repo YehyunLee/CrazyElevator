@@ -201,9 +201,10 @@ namespace CrazyElevator.Match
                     ? new Color32(255, 150, 60, 255) : new Color32(150, 130, 200, 255);
                 Vector2 size = new Vector2(item.Kind == ShaftItemKind.Coin ? 42f : 58f, 20f) * scale;
                 Rect tag = new Rect(point - size * .5f, size);
+                tag.x = Mathf.Clamp(tag.x, view.xMin, view.xMax - tag.width);
                 MenuPresentation.Card(tag, accent, false, 2f * scale);
                 var style = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * scale)) };
-                DrawHudLabel(tag, text, style, MenuPresentation.Ink);
+                MenuPresentation.Label(tag, new GUIContent(text), style, MenuPresentation.Ink);
             }
         }
     }
