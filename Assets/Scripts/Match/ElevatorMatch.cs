@@ -1739,7 +1739,7 @@ namespace CrazyElevator.Match
                 Rect bonus = new Rect(centre.x - 44f * unit, tag.yMax - 4f * unit, 88f * unit, 24f * unit);
                 MenuPresentation.Card(bonus, Gold, true, 2f * unit);
                 var bonusStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(15f * unit)) };
-                DrawHudLabel(bonus, "VIP +250", bonusStyle, Ink);
+                MenuPresentation.Label(bonus, new GUIContent("VIP +250"), bonusStyle, Ink);
                 return;
             }
             MenuPresentation.Card(tag, accent, false, 3f * unit);
@@ -1750,7 +1750,7 @@ namespace CrazyElevator.Match
             Fill(above ? new Rect(tip.x - nub * .5f, tip.y, nub, nub * .7f)
                 : new Rect(tip.x - (tag.center.x < body.center.x ? 0f : nub * .7f), tip.y - nub * .5f, nub * .7f, nub), accent);
             var tagStyle = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * unit)) };
-            DrawHudLabel(tag, "PICKUP", tagStyle, MenuPresentation.Ink);
+            MenuPresentation.Label(tag, new GUIContent("PICKUP"), tagStyle, MenuPresentation.Ink);
         }
 
         // A pulsing arrow on the floor rail where a queued sideways turn will
@@ -2078,7 +2078,7 @@ namespace CrazyElevator.Match
             chip.x += Mathf.Sin(Time.unscaledTime * 40f) * 2f * scale * furious;
             MenuPresentation.Card(chip, actor.BossMoodColour, furious > .5f, 2f * scale);
             var style = new GUIStyle(roundStatus) { fontSize = Mathf.Max(1, Mathf.RoundToInt(12f * scale)) };
-            DrawHudLabel(chip, actor.BossMoodText, style, MenuPresentation.Ink);
+            MenuPresentation.Label(chip, new GUIContent(actor.BossMoodText), style, MenuPresentation.Ink);
         }
 
         void DrawSharedScore(Rect plate, Game actor, int seat)
