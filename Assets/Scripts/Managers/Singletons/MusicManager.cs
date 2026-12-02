@@ -12,6 +12,7 @@ namespace CrazyElevator.Managers
 
         public AudioClip[] themes = System.Array.Empty<AudioClip>();
         public AudioClip tutorialTheme;
+        [SerializeField] AudioClip officeRoundTheme;
         [SerializeField, Range(0f, 1f)] float musicVolume = .32f;
         readonly float[] spectrum = new float[1024];
         AudioSource music;
@@ -51,10 +52,25 @@ namespace CrazyElevator.Managers
             if (Instance == this) Instance = null;
         }
 
+        // The last ten seconds of a live round speed the track up for tension.
+        const float FinalSecondsPitch = 1.09f;
+
+        void UpdateFinalSecondsTempo()
+        {
+            GameManager session = GameManager.Instance;
+            ElevatorManager player = session != null ? session.Player : null;
+            bool finalSeconds = player != null && !session.IsPaused && !MenuManager.IsOpen
+                && !MenuManager.TutorialActive && !player.ShiftFinished
+                && session.MainTimer > 0f && session.MainTimer <= GameManager.FinalCountdownSeconds;
+            float target = finalSeconds && !tutorialMode && !preRoundMusicActive ? FinalSecondsPitch : 1f;
+            music.pitch = Mathf.MoveTowards(music.pitch, target, Time.unscaledDeltaTime * (target > music.pitch ? .12f : .5f));
+        }
+
         void Update()
         {
             if (music == null) return;
             UpdateFade();
+            UpdateFinalSecondsTempo();
             if (!music.isPlaying || music.mute || music.volume <= 0f)
             {
                 BassPulse = 0f;
@@ -273,7 +289,9 @@ namespace CrazyElevator.Managers
             themeWasPlayingBeforeTutorial = false;
             preRoundTheme = roundTheme;
             preRoundMusicActive = true;
-            AudioClip introTheme = tutorialTheme != null ? tutorialTheme : roundTheme;
+            // The world's own theme starts with its reveal. The tutorial track is
+            // only for the tutorial, so it never carries on into a real round.
+            AudioClip introTheme = roundTheme;
             bool alreadyPlayingIntro = music.clip == introTheme && music.isPlaying && !endingTutorial;
             if (transitionRevealPending)
                 PlayTrackAndReveal(introTheme, restart: true);
@@ -288,6 +306,8 @@ namespace CrazyElevator.Managers
             preRoundTheme = null;
             preRoundMusicActive = false;
             if (roundTheme == null) return;
+            // Already playing since the reveal: keep it going through the countdown.
+            if (music.clip == roundTheme && music.isPlaying && !transitionRevealPending) return;
             if (transitionRevealPending) PlayTrackAndReveal(roundTheme, restart: true);
             else SwitchTrackWithBlackFade(roundTheme, restart: true);
         }
@@ -330,6 +350,9 @@ namespace CrazyElevator.Managers
             => themes != null && index >= 0 && index < themes.Length ? themes[index] : null;
 
         public bool IsWaitingForSceneMusic => transitionRevealPending;
+        public AudioClip RoundThemeAt(int index)
+            => (index == 0 ? officeRoundTheme : ThemeAt(index)) ?? ThemeAt(0);
+
         public bool ThemeTransitionActive => themeTransition != null;
 
         public void StopMusic()

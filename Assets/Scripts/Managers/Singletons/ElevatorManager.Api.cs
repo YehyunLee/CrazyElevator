@@ -22,8 +22,9 @@ namespace CrazyElevator.Managers
         public bool TryGetTutorialFloorScreenPosition(int floor, out Vector3 point)
         {
             point = Vector3.zero;
-            if (exteriorCamera == null || !exteriorCamera.enabled) return false;
-            point = exteriorCamera.WorldToScreenPoint(new Vector3(StopWorldX(CenterStop),
+            Camera camera = ShaftCamera;
+            if (camera == null || !camera.enabled) return false;
+            point = camera.WorldToScreenPoint(new Vector3(StopWorldX(CenterStop),
                 floor * ShaftFloorHeight + 3f, BeaconDepth));
             return point.z > 0f;
         }
@@ -61,7 +62,7 @@ namespace CrazyElevator.Managers
             // Both cars can already be at the same shared queue. This is the
             // most common steal, and it used to miss the arrival-only check.
             if (TryGetPickupStop(out int floor, out int stop))
-                return floor == rider.Origin && stop == rider.OriginStop;
+                return floor == rider.Origin && stop == rider.OriginStop && AtPickupLane(rider);
 
             // The CPU picks a specific landing before travel. Catch its final
             // approach too: a car already boarding can collide with it before docking.
@@ -75,7 +76,10 @@ namespace CrazyElevator.Managers
         public AudioClip DingClip => ding;
         public AudioClip ElevatorDing => ding;
         public Camera CabinCamera => eye;
-        public Camera ShaftCamera => exteriorCamera;
+        // The camera that draws this car: in the shared view, seat 0's camera.
+        public Camera ShaftCamera => Match != null && Match.SharedShaftView && Match.player != null
+            ? Match.player.exteriorCamera : exteriorCamera;
+        Camera ShaftProjectionCamera => Match != null && Match.SharedShaftView ? Match.player.ShaftCamera : exteriorCamera;
         public Camera CinemachineCamera => eye;
         public PassengerView[] PassengerPrefabs => sceneView != null ? sceneView.passengers : null;
         public PassengerManager Passengers => passengerManager;
@@ -99,7 +103,7 @@ namespace CrazyElevator.Managers
                 if (round == null) return System.Array.Empty<Rider>();
                 var waiting = new List<Rider>();
                 foreach (var rider in round.Riders)
-                    if (round.IsOffered(rider))
+                    if (round.IsOffered(rider) && AtPickupLane(rider))
                         waiting.Add(rider);
                 return waiting;
             }
@@ -107,6 +111,8 @@ namespace CrazyElevator.Managers
 
         public IReadOnlyList<Rider> AllRiders =>
             round != null ? round.Riders : (IReadOnlyList<Rider>)System.Array.Empty<Rider>();
+
+        internal ElevatorRound MatchRound => round;
 
         public bool TryGetWaitingPassengerWorldPosition(Rider rider, out Vector3 position)
         {
@@ -126,6 +132,47 @@ namespace CrazyElevator.Managers
             return true;
         }
 
+        // The waiting passenger's on-screen box (model only: no labels, bars or bubbles),
+        // so markers can sit above the head and size themselves to the passenger.
+        internal bool TryGetWaitingPassengerScreenRect(Rider rider, Camera camera, out Rect rect)
+        {
+            rect = default;
+            ElevatorManager owner = WorldOwner;
+            if (camera == null || rider == null || owner == null
+                || !owner.crowd.TryGetValue(rider, out CrowdFigure figure) || figure.Root == null
+                || !figure.Root.gameObject.activeInHierarchy) return false;
+            bool found = false;
+            Bounds bounds = default;
+            foreach (Renderer part in figure.Root.GetComponentsInChildren<Renderer>())
+            {
+                if (!part.enabled || part is ParticleSystemRenderer || part.GetComponent<TextMesh>() != null
+                    || part.GetComponentInParent<PassengerPatienceBar>() != null
+                    || part.GetComponentInParent<PassengerSpeechBubble>() != null) continue;
+                if (!found) { bounds = part.bounds; found = true; }
+                else bounds.Encapsulate(part.bounds);
+            }
+            return found && TryProjectBounds(camera, bounds, out rect);
+        }
+
+        internal static bool TryProjectBounds(Camera camera, Bounds bounds, out Rect rect)
+        {
+            rect = default;
+            Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+            Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                    (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+                Vector3 screen = camera.WorldToScreenPoint(corner);
+                if (screen.z <= 0f) return false;
+                Vector2 gui = new Vector2(screen.x, Screen.height - screen.y);
+                min = Vector2.Min(min, gui);
+                max = Vector2.Max(max, gui);
+            }
+            rect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+            return true;
+        }
+
         // Select from the real, shared landing queues; do not spawn a duplicate passenger.
         internal Rider ChooseMatchVip(ElevatorManager rival)
         {
@@ -134,14 +181,15 @@ namespace CrazyElevator.Managers
             float bestCost = float.MaxValue;
             foreach (var rider in round.Riders)
             {
-                if (!round.IsQueuedAtStop(rider) || rider.Space > 2) continue;
+                if (!round.IsQueuedAtStop(rider)) continue;
                 float playerDistance = PickupRouteDistance(rider);
                 float rivalDistance = rival.PickupRouteDistance(rider);
                 // Keep the longer approach short and give both drivers a reason to turn.
                 float cost = Mathf.Max(playerDistance, rivalDistance)
                     + Mathf.Abs(playerDistance - rivalDistance) * .75f
-                    + Mathf.Abs(rider.Origin - (round.MinFloor + 3.5f)) * .2f;
+                    + Mathf.Abs(rider.Origin - (round.MinFloor + round.MaxFloor) * .5f) * .2f;
                 if (rider.OriginStop != ElevatorRound.CenterStop) cost += 2.5f;
+                if (rider.Space > 2) cost += 2f;
                 if (Mathf.Min(playerDistance, rivalDistance) < .85f) cost += 8f;
                 if (cost >= bestCost) continue;
                 best = rider; bestCost = cost;
@@ -152,14 +200,34 @@ namespace CrazyElevator.Managers
 
         float PickupRouteDistance(Rider rider)
             => Mathf.Abs(CollisionFloor - rider.Origin)
-                + Mathf.Abs(RouteLateralX - StopX(rider.OriginStop)) / ShaftFloorHeight;
+                + Mathf.Abs(RouteLateralX - PickupX(rider)) / ShaftFloorHeight;
 
-        internal bool NearingVipPickup(Rider rider)
+        internal float PickupRouteDistance(int floor, int stop)
+            => Mathf.Abs(CollisionFloor - floor)
+                + Mathf.Abs(RouteLateralX - StopX(stop)) / ShaftFloorHeight;
+
+        internal Rider NearestDuelPickup()
         {
-            if (rider == null || round == null || !round.HasCapacityFor(rider)) return false;
-            if (TryGetPickupStop(out int floor, out int stop))
-                return floor == rider.Origin && stop == rider.OriginStop;
-            Vector2 towardsPickup = new Vector2(StopX(rider.OriginStop), rider.Origin * ShaftFloorHeight + 1.4f)
+            if (round == null || round.Load != 0) return null;
+            Rider nearest = null;
+            float nearestDistance = float.PositiveInfinity;
+            foreach (Rider rider in round.DuelPickups)
+            {
+                if (rider.IsVip || rider.Boarded || rider.Resolved) continue;
+                float distance = PickupRouteDistance(rider);
+                if (distance >= nearestDistance) continue;
+                nearest = rider;
+                nearestDistance = distance;
+            }
+            return nearest;
+        }
+
+        internal bool NearingPickup(Rider rider)
+        {
+            if (ApproachingPickup(rider)) return true;
+            if (rider == null || round == null || round.Finished || !round.HasCapacityFor(rider))
+                return false;
+            Vector2 towardsPickup = new Vector2(PickupX(rider), rider.Origin * ShaftFloorHeight + 1.4f)
                 - ShaftRoutePosition;
             return MovingInShaft && PickupRouteDistance(rider) < 2f
                 && Vector2.Dot(ShaftRouteVelocity, towardsPickup.normalized) > 1f;
@@ -252,12 +320,6 @@ namespace CrazyElevator.Managers
             if (boostAxis != 0)
             {
                 int requestedDirection = boostAxis > 0 ? 1 : -1;
-                if (requestedDirection != travelDirection
-                    && travelVelocity * requestedDirection < 0f
-                    && collisionRecoilTimer <= 0f)
-                {
-                    travelVelocity = requestedDirection * CruiseSpeed;
-                }
                 travelDirection = requestedDirection;
             }
             boostHeld = boost && boostAxis != 0;
@@ -265,7 +327,7 @@ namespace CrazyElevator.Managers
 
         public void OnboardSelectedPublic()
         {
-            OpenBoardingDoor(selectedBoardingDoor);
+            OpenBoardingDoor(BoardingDoor.Front);
         }
 
         public void KickoutSelectedPublic()

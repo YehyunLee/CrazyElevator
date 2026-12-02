@@ -186,7 +186,11 @@ namespace CrazyElevator.Managers
                 poolNotice = "KEEP AT LEAST ONE DIMENSION IN THE POOL";
                 poolNoticeUntil = Time.unscaledTime + 2f;
             }
-            else poolNotice = null;
+            else
+            {
+                poolNotice = null;
+                SfxManager.Instance?.PlayMenuConfirm();
+            }
         }
 
         void DrawDimensionPoolScreen()
@@ -244,33 +248,43 @@ namespace CrazyElevator.Managers
             directoryEntries.Clear();
             AddDimensionEntry(0, "OFFICE", "0.85 floors per second.");
             AddQuirkEntry(0, "SHAFT HAZARDS", "Monsters and tornadoes roam the shaft. Office hazards wake after 12 seconds.");
-            AddPassengerEntry(0, "COURIER", "THE COURIER", "Needs two cabin spaces. Make room for the package.");
+            AddQuirkEntry(0, "SHAFT ITEMS", "In every 1v1 round, items pop up on floor rails and in the centre lanes. Coin: +25. Turbo: 4 s speed boost. Oil slick: spin-out. First car to touch one takes it.");
+            AddQuirkEntry(0, "BUMPY RIDE", "Every elevator collision rattles riders in both cars. Two bumps: half pay. Three: they pull the emergency stop and rage-quit. Anger cools off over time; a Bouncer keeps riders calm.");
+            AddPassengerEntry(0, "COURIER", "THE COURIER", "Needs two cabin spaces. An on-time delivery gives a 3-second Express speed boost.");
             AddPassengerEntry(0, "INTERVIEW", "THE INTERVIEWEE", "Short patience. Get them to the interview on time.");
             AddPassengerEntry(0, "HUNTER", "THE HUNTER", "Stuns nearby monsters while aboard.");
             AddPassengerEntry(0, "ELDERLY", "GRANDMA", "Slows the elevator and takes a little longer to reach the door.");
+            AddPassengerEntry(0, "COFFEE", "THE COFFEE INTERN", "Coffee break: when they board, everyone in your car gets full patience back.");
 
             AddDimensionEntry(1, "CANDYLAND", "1.25 floors per second.");
             AddPassengerEntry(1, "PREGNANT", "MOM + BABY", "Takes two spaces. The crying baby makes passenger patience drain faster.");
             AddPassengerEntry(1, "BOSS", "THE BOSS", "An on-time delivery earns a bonus.");
-            AddPassengerEntry(1, "BOUNCER", "THE BOUNCER", "Takes two spaces and strengthens elevator collision rebounds in 1v1.");
+            AddPassengerEntry(1, "BOUNCER", "THE BOUNCER", "Takes two spaces. Big bumps: your collisions knock the rival car much harder.");
             AddPassengerEntry(1, "GROUP", "THE TRIO", "Three spaces. The group speeds up the elevator. In 1v1, a boarded Trio leaves candy behind. Rivals who hit it lose speed.");
             AddPassengerEntry(1, "ELDERLY", "GRANDMA", "Slows the elevator and can calm the baby while both are aboard.");
 
             AddDimensionEntry(2, "UNDERWATER", "0.6 floors per second.");
             AddQuirkEntry(2, "RUST", "Rust builds while you travel in water. A Handyman clears the impairment.");
-            AddPassengerEntry(2, "DIVER", "THE DIVER", "Blocks tornado hits while aboard.");
+            AddPassengerEntry(2, "DIVER", "THE DIVER", "Blocks tornado hits while aboard. In 1v1 the mask also blocks Inky's ink.");
             AddPassengerEntry(2, "HANDYMAN", "THE HANDYMAN", "Repairs rust while aboard and restores full elevator power.");
             AddPassengerEntry(2, "ELDERLY", "GRANDMA", "Slows the elevator and takes a little longer to reach the door.");
+            AddPassengerEntry(2, "BUBBLER", "BUBBLES", "Bubble gun: while aboard, shoots a bubble at the rival car when it is near, trapping it to float slowly for 1.6 s. A rival Diver pops it.");
+            AddPassengerEntry(2, "OCTOPUS", "INKY THE OCTOPUS", "1v1 trickster. An on-time delivery inks the rival elevator and slows it for 4 seconds. A rival Diver blocks the ink.");
 
             AddDimensionEntry(3, "MYSTICAL FOREST", "Meet the forest passengers.");
             AddQuirkEntry(3, "WILD GROWTH", "Glowing vines sweep across a track. Switch tracks or use a forest passenger's ability.");
-            AddPassengerEntry(3, "FAIRY", "THE FAIRY", "Fireflies reveal a safe route. A clean dodge gives the elevator a short speed boost.");
-            AddPassengerEntry(3, "GOBLIN", "THE GOBLIN", "Cuts through the vines and rides the side track as a shortcut.");
-            AddPassengerEntry(3, "MUSHROOM", "THE MUSHROOM", "A spore burst blocks a vine hit.");
+            AddPassengerEntry(3, "FAIRY", "THE FAIRY", "Time freeze: while she rides, no rider loses patience. Her fireflies also light a safe route past vines.");
+            AddPassengerEntry(3, "GOBLIN", "THE GOBLIN", "Rail dash: your car slides along floor rails 1.8x faster. Also cuts through vines.");
+            AddPassengerEntry(3, "MUSHROOM", "THE MUSHROOM", "Calm spores: bumps never anger your riders. Also blocks a vine hit and scares off Pip's pickpocket.");
+            AddPassengerEntry(3, "CUPID", "CUPID", "Love arrow: while Cupid rides, every other passenger you deliver on time pays +40.");
+            AddPassengerEntry(3, "THIEF", "PIP THE BANDIT", "1v1 trickster. An on-time delivery steals up to 60 points from the rival. A rival Mushroom blocks the theft.");
             AddDimensionEntry(4, "SPACE", "A UFO beam moves a waiting passenger. Watch the new floor.");
             AddQuirkEntry(4, "GRAVITY WAKE", "A black hole distorts the shaft. The UFO beam pulls the elevator sideways.");
-            AddPassengerEntry(4, "ASTRONAUT", "THE ASTRONAUT", "Tethers the elevator to the track to resist the gravity pull.");
-            AddPassengerEntry(4, "ALIEN", "THE ALIEN", "Uses the UFO beam to slingshot the elevator onto a side track.");
+            AddPassengerEntry(4, "ASTRONAUT", "THE ASTRONAUT", "Tethers the elevator to resist the gravity pull. In 1v1, collisions can't knock you back and Cosmo's star bounces off.");
+            AddPassengerEntry(4, "ALIEN", "THE ALIEN", "Beam pickup: board waiting riders from either centre lane. Also rides the UFO beam to a side track.");
+            AddPassengerEntry(4, "ROBOT", "ROBO", "Magnet: while aboard, nearby coins and turbos glide straight to your car.");
+            AddPassengerEntry(4, "POPSTAR", "THE POPSTAR", "Fan club: when delivered on time, +30 for every other passenger aboard.");
+            AddPassengerEntry(4, "COMET", "COSMO THE STAR KID", "1v1 trickster. An on-time delivery drops a star on the rival: it spins and is stunned. A rival Astronaut blocks it.");
         }
 
         void AddDimensionEntry(int dimension, string titleText, string description)
@@ -559,7 +573,9 @@ namespace CrazyElevator.Managers
                 foreach (PassengerView passenger in passengers)
                     if (passenger != null && passenger.ResolvedKind == kind) return passenger;
             GameObject resource = Resources.Load<GameObject>("Passenger-" + kind);
-            return resource != null ? resource.GetComponent<PassengerView>() : null;
+            if (resource != null) return resource.GetComponent<PassengerView>();
+            string fallback = ElevatorManager.RivalArtFallback(kind);
+            return fallback != kind ? FindDirectoryPassenger(fallback) : null;
         }
 
         void EnsureDirectoryPreviewStage()

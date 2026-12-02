@@ -138,11 +138,11 @@ public static class NewWorldsChecks
         ElevatorRound round = Round(game);
         Require(round != null && round.ActiveDimension == dimension, "Wrong active world for seat " + game.Seat);
         int min = dimension * ElevatorRound.FloorsPerDimension;
-        int max = min + ElevatorRound.FloorsPerDimension - 1;
+        int max = min + ElevatorRound.PlayableFloorsPerDimension - 1;
         Require(round.MinFloor == min && round.MaxFloor == max && round.Floor == min,
             "Wrong floor range in world " + dimension);
-        string[] kinds = dimension == 3 ? new[] { "FAIRY", "GOBLIN", "MUSHROOM" }
-            : new[] { "ASTRONAUT", "ALIEN" };
+        string[] kinds = dimension == 3 ? new[] { "FAIRY", "GOBLIN", "MUSHROOM", "THIEF", "CUPID" }
+            : new[] { "ASTRONAUT", "ALIEN", "COMET", "ROBOT", "POPSTAR" };
         Require(game.sceneView.forestVineSweep != null && game.sceneView.spaceGravitySweep != null,
             "Forest or Space event prefab is not assigned in ElevatorScene.");
         foreach (string kind in kinds)
@@ -157,7 +157,12 @@ public static class NewWorldsChecks
             PassengerFeature expectedFeature = kind == "FAIRY" ? PassengerFeature.ForestScout
                 : kind == "GOBLIN" ? PassengerFeature.ForestShortcut
                 : kind == "MUSHROOM" ? PassengerFeature.ForestSporeGuard
-                : kind == "ASTRONAUT" ? PassengerFeature.GravityAnchor : PassengerFeature.UfoLink;
+                : kind == "ASTRONAUT" ? PassengerFeature.GravityAnchor
+                : kind == "THIEF" ? PassengerFeature.Pickpocket
+                : kind == "COMET" ? PassengerFeature.StarStrike
+                : kind == "CUPID" ? PassengerFeature.LoveArrow
+                : kind == "ROBOT" ? PassengerFeature.ItemMagnet
+                : kind == "POPSTAR" ? PassengerFeature.FanClub : PassengerFeature.UfoLink;
             Require(rider.HasFeature(expectedFeature), kind + " is missing its world ability.");
             foreach (PassengerFeature feature in Enum.GetValues(typeof(PassengerFeature)))
                 if (feature != PassengerFeature.None && feature != expectedFeature)

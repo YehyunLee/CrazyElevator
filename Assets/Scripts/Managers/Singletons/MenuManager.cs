@@ -21,7 +21,6 @@ namespace CrazyElevator.Managers
         static readonly Color PlayerOneColour = new Color32(255, 80, 80, 255);
         static readonly Color PlayerTwoColour = new Color32(80, 145, 255, 255);
         [SerializeField] Texture2D menuArtwork;
-        [SerializeField] Texture2D controllerInstructions;
         const float ArtWidth = 1700f;
         const float ArtHeight = 1082f;
         const float ShaftCabinTop = 185f;
@@ -87,7 +86,10 @@ namespace CrazyElevator.Managers
         static bool playerTwoHumanOnLoad;
         bool showingControllerInstructions;
         static bool playerTwoSelected;
-        static bool playerOneCpuOnLoad;
+#if UNITY_EDITOR
+        const string DevelopmentCpuMatchSessionKey = "CrazyElevator.DevelopmentCpuMatchOnPlay";
+        static bool developmentCpuRivalOnLoad;
+#endif
         static bool openLobbyOnLoad;
         static bool fadeMenuOnLoad;
         static int pauseSelection;
@@ -125,7 +127,8 @@ namespace CrazyElevator.Managers
                 return menu != null
                     && (pauseOpen || menu.showingControllerInstructions
                         || menu.tutorialActive
-                            && menu.tutorialFinalePhase != TutorialFinalePhase.None
+                            && (menu.tutorialFinalePhase != TutorialFinalePhase.None
+                                || menu.tutorialPrologueActive)
                         || menu.roundPassengerIntroductionActive);
             }
         }
@@ -185,6 +188,11 @@ namespace CrazyElevator.Managers
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetForPlay()
         {
+#if UNITY_EDITOR
+            bool startDevelopmentCpuMatch = UnityEditor.SessionState.GetBool(
+                DevelopmentCpuMatchSessionKey, false);
+            UnityEditor.SessionState.SetBool(DevelopmentCpuMatchSessionKey, false);
+#endif
             sessionReady = false;
             IsOpen = false;
             pauseOpen = false;
@@ -194,7 +202,9 @@ namespace CrazyElevator.Managers
             showControllerInstructionsOnLoad = false;
             playerTwoHumanOnLoad = false;
             playerTwoSelected = false;
-            playerOneCpuOnLoad = false;
+#if UNITY_EDITOR
+            developmentCpuRivalOnLoad = false;
+#endif
             openLobbyOnLoad = false;
             fadeMenuOnLoad = false;
             tutorialOnLoad = false;
@@ -206,6 +216,18 @@ namespace CrazyElevator.Managers
             tutorialModeLoaded = false;
             tutorialMode = true;
             ResetLobbyCharacterSelection();
+#if UNITY_EDITOR
+            if (startDevelopmentCpuMatch)
+            {
+                sessionReady = true;
+                IsOpen = false;
+                startDuelOnLoad = true;
+                playerTwoHumanOnLoad = false;
+                developmentCpuRivalOnLoad = true;
+                tutorialOnLoad = false;
+                showControllerInstructionsOnLoad = false;
+            }
+#endif
         }
 
         void Awake()
@@ -589,12 +611,17 @@ namespace CrazyElevator.Managers
             return requested;
         }
 
-        public static bool ConsumePlayerOneCpuRequest()
+#if UNITY_EDITOR
+        public static bool ConsumeDevelopmentCpuRivalRequest()
         {
-            bool requested = playerOneCpuOnLoad;
-            playerOneCpuOnLoad = false;
+            bool requested = developmentCpuRivalOnLoad;
+            developmentCpuRivalOnLoad = false;
             return requested;
         }
+
+        public static void RequestDevelopmentCpuMatchOnPlay()
+            => UnityEditor.SessionState.SetBool(DevelopmentCpuMatchSessionKey, true);
+#endif
 
         public static void Open() => IsOpen = true;
 
@@ -738,7 +765,9 @@ namespace CrazyElevator.Managers
             startDuelOnLoad = false;
             playerTwoHumanOnLoad = false;
             playerTwoSelected = false;
-            playerOneCpuOnLoad = false;
+#if UNITY_EDITOR
+            developmentCpuRivalOnLoad = false;
+#endif
             InputManager.Instance?.ClearTutorialInputLocks();
             InputManager.Instance?.EndControllerJoining();
             LoadSceneWithMusicFade(SinglePlayerScene, true);
@@ -936,7 +965,7 @@ namespace CrazyElevator.Managers
             {
                 if (tutorialActors[seat] == null) continue;
                 float center = twoPlayers ? ArtWidth * (seat == 0 ? .29f : .71f) : ArtWidth * .5f;
-                Rect card = new Rect(center - width * .5f, 250f, width, recap ? 430f : 642f);
+                Rect card = new Rect(center - width * .5f, 250f, width, recap ? 430f : 548f);
                 bool keyboard = TutorialUsesKeyboard(seat);
                 Color accent = seat == 0 ? MenuPresentation.Coral : MenuPresentation.Teal;
                 MenuPresentation.HudPlate(card, accent);
@@ -947,20 +976,18 @@ namespace CrazyElevator.Managers
                 {
                     float y = card.y + 114f;
                     DrawPracticeControlRow(card, y, keyboard ? (seat == 0 ? "WASD" : "ARROWS") : "STICK",
-                        "Move or open a door", accent);
-                    DrawPracticeControlRow(card, y + 94f, keyboard ? TutorialKeyboardKey(5, seat) : "A",
-                        "Stop or close doors", accent);
-                    DrawPracticeControlRow(card, y + 188f, keyboard ? TutorialKeyboardKey(4, seat) : "LB",
+                        "Move / steer", accent);
+                    DrawPracticeControlRow(card, y + 94f, "AUTO",
+                        "Doors, boarding & stops", accent);
+                    DrawPracticeControlRow(card, y + 188f, keyboard ? TutorialKeyboardKey(4, seat) : "A",
                         "Hold to boost", accent);
-                    DrawPracticeControlRow(card, y + 282f, keyboard ? TutorialKeyboardKey(7, seat) : "B",
-                        "Kick selected rider", accent);
                 }
                 else
                 {
                     DrawTutorialText(new Rect(card.x + 22f, card.y + 112f, width - 44f, 56f),
                         "Deliver riders for points", cardTitle, 35, MenuPresentation.Paper);
                     DrawTutorialText(new Rect(card.x + 22f, card.y + 173f, width - 44f, 50f),
-                        "Stop on their floor", body, 32, MenuPresentation.Paper);
+                        "Cars stop at rider floors automatically", body, 32, MenuPresentation.Paper);
                 }
 
                 bool ready = controllerInstructionConfirmed[seat];
@@ -990,31 +1017,20 @@ namespace CrazyElevator.Managers
 
         void DrawGamepadInstructions()
         {
-            if (controllerInstructions != null)
-            {
-                // Fit the complete diagram above the shared ready button at any aspect ratio.
-                MenuPresentation.DrawTexture(new Rect(180, 124, 1340, 748), controllerInstructions,
-                    ScaleMode.ScaleToFit);
-                GUI.Label(new Rect(100, 884, 1500, 44),
-                    "AT A STOP: STICK / D-PAD OPENS DOORS  ·  A STOPS / CLOSES  ·  LB BOOSTS  ·  RB REPAIRS",
-                    caption);
-                return;
-            }
-
-            DrawKeyboardHint(new Rect(210, 220, 380, 110), "STICK / D-PAD", "MOVE / OPEN DOOR");
-            DrawKeyboardHint(new Rect(660, 220, 380, 110), "A", "STOP / CLOSE DOORS");
+            DrawKeyboardHint(new Rect(210, 220, 380, 110), "STICK / D-PAD", "MOVE / STEER");
+            DrawKeyboardHint(new Rect(660, 220, 380, 110), "AUTO", "DOORS / PASSENGER STOPS");
             DrawKeyboardHint(new Rect(1110, 220, 380, 110), "B", "KICK");
             DrawKeyboardHint(new Rect(210, 365, 380, 110), "DOWN", "SELECT PASSENGER");
             DrawKeyboardHint(new Rect(660, 365, 380, 110), "RB", "REPAIR");
-            DrawKeyboardHint(new Rect(1110, 365, 380, 110), "LB", "SPEED BOOST");
+            DrawKeyboardHint(new Rect(1110, 365, 380, 110), "A", "SPEED BOOST");
             DrawKeyboardHint(new Rect(570, 510, 560, 110), "START", "PAUSE");
         }
 
         void DrawKeyboardInstructions()
         {
             GUI.Label(new Rect(210, 126, 1280, 42), "PLAYER 1", caption);
-            DrawKeyboardHint(new Rect(210, 180, 380, 96), "W A S D", "MOVE / OPEN DOOR");
-            DrawKeyboardHint(new Rect(660, 180, 380, 96), "C", "STOP / CLOSE DOORS");
+            DrawKeyboardHint(new Rect(210, 180, 380, 96), "W A S D", "MOVE / STEER");
+            DrawKeyboardHint(new Rect(660, 180, 380, 96), "AUTO", "DOORS / PASSENGER STOPS");
             DrawKeyboardHint(new Rect(1110, 180, 380, 96), "I", "KICK");
             DrawKeyboardHint(new Rect(435, 300, 380, 96), "R", "REPAIR");
             DrawKeyboardHint(new Rect(885, 300, 380, 96), "LSHIFT", "SPEED BOOST");
@@ -1024,8 +1040,8 @@ namespace CrazyElevator.Managers
                     && !GameManager.Instance.Player.Match.Rival.IsNpc)
             {
                 GUI.Label(new Rect(210, 426, 1280, 42), "PLAYER 2", caption);
-                DrawKeyboardHint(new Rect(210, 480, 380, 96), "ARROWS", "MOVE / OPEN DOOR");
-                DrawKeyboardHint(new Rect(660, 480, 380, 96), ".", "STOP / CLOSE DOORS");
+                DrawKeyboardHint(new Rect(210, 480, 380, 96), "ARROWS", "MOVE / STEER");
+                DrawKeyboardHint(new Rect(660, 480, 380, 96), "AUTO", "DOORS / PASSENGER STOPS");
                 DrawKeyboardHint(new Rect(1110, 480, 380, 96), ",", "KICK");
                 DrawKeyboardHint(new Rect(435, 600, 380, 96), ";", "REPAIR");
                 DrawKeyboardHint(new Rect(885, 600, 380, 96), "RSHIFT", "SPEED BOOST");
@@ -1511,7 +1527,9 @@ namespace CrazyElevator.Managers
             showControllerInstructionsOnLoad = false;
             startDuelOnLoad = true;
             playerTwoHumanOnLoad = true;
-            playerOneCpuOnLoad = false;
+#if UNITY_EDITOR
+            developmentCpuRivalOnLoad = false;
+#endif
             InputManager.Instance?.EnableSplitKeyboard();
             LoadSceneWithMusicFade(DuelScene, false);
         }

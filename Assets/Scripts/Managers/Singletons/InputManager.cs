@@ -26,15 +26,11 @@ namespace CrazyElevator.Managers
         {
             Free,
             SelectPassenger,
-            BoardPassengers,
-            CloseDoors,
             Move,
             Boost,
-            Stop,
             HelpPassenger,
             Kickout,
-            Collision,
-            OpenDoor
+            Collision
         }
 
         public GameView ActiveView { get; private set; } = GameView.Menu;
@@ -47,7 +43,6 @@ namespace CrazyElevator.Managers
         public bool KickoutPressed { get; private set; }
         public bool PausePressed { get; private set; }
         public bool OverlayPressed { get; private set; }
-        public bool CloseDoorsPressed { get; private set; }
         public bool RepairHeld { get; private set; }
         public bool BoostHeld { get; private set; }
         public bool MutePressed { get; private set; }
@@ -58,7 +53,7 @@ namespace CrazyElevator.Managers
         public bool PointerHeld { get; private set; }
 
         // Split-screen keyboard input is read per seat so Player 2 can play
-        // without stealing Player 1's WASD/actions. Player 1 uses WASD + C/E;
+        // without stealing Player 1's WASD/actions. Player 1 uses WASD for steering;
         // Player 2 uses arrows + period/slash, comma to kick, semicolon to repair.
         public struct SeatInput
         {
@@ -68,13 +63,9 @@ namespace CrazyElevator.Managers
             public bool SelectPressed;
             public bool ConfirmPressed;
             public bool SkipPressed;
-            public bool BoardingLeftPressed;
-            public bool BoardingFrontPressed;
-            public bool BoardingRightPressed;
             public bool KickoutPressed;
             public bool PausePressed;
             public bool OverlayPressed;
-            public bool CloseDoorsPressed;
             public bool RepairHeld;
             public bool BoostHeld;
             public bool MutePressed;
@@ -91,7 +82,6 @@ namespace CrazyElevator.Managers
         public event Action OnOverlay;
         public event Action OnConfirm;
         public event Action OnKickout;
-        public event Action OnCloseDoors;
         public event Action OnStart;
         public event Action<int> OnControllerJoined;
 
@@ -529,24 +519,6 @@ namespace CrazyElevator.Managers
             bool playerTwoConfirm = keyboardAvailable
                 && (keyboard.periodKey.wasPressedThisFrame
                     || ActiveView == GameView.Menu && keyboard.slashKey.wasPressedThisFrame);
-            bool boardingLeft = keyboardAvailable && (playerTwoKeyboard
-                ? keyboard.leftArrowKey.wasPressedThisFrame
-                : keyboard.aKey.wasPressedThisFrame
-                    || !splitKeyboard && keyboard.leftArrowKey.wasPressedThisFrame);
-            bool boardingFront = keyboardAvailable && (playerTwoKeyboard
-                ? keyboard.upArrowKey.wasPressedThisFrame
-                : keyboard.wKey.wasPressedThisFrame
-                    || !splitKeyboard && keyboard.upArrowKey.wasPressedThisFrame);
-            bool boardingRight = keyboardAvailable && (playerTwoKeyboard
-                ? keyboard.rightArrowKey.wasPressedThisFrame
-                : keyboard.dKey.wasPressedThisFrame
-                    || !splitKeyboard && keyboard.rightArrowKey.wasPressedThisFrame);
-            if (pad != null)
-            {
-                boardingLeft |= pad.dpad.left.wasPressedThisFrame;
-                boardingFront |= pad.dpad.up.wasPressedThisFrame;
-                boardingRight |= pad.dpad.right.wasPressedThisFrame;
-            }
             bool confirm = playerTwoKeyboard
                 ? playerTwoConfirm
                 : keyboardAvailable && keyboard.cKey.wasPressedThisFrame
@@ -563,7 +535,6 @@ namespace CrazyElevator.Managers
                         || ActiveView == GameView.Pause);
             bool overlay = !playerTwoKeyboard && keyboardAvailable
                 && (keyboard.yKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame);
-            bool closeDoors = confirm;
             bool repair = playerTwoKeyboard
                 ? keyboardAvailable && keyboard.semicolonKey.isPressed
                 : keyboardAvailable && keyboard.rKey.isPressed
@@ -573,8 +544,8 @@ namespace CrazyElevator.Managers
                 : keyboardAvailable && (splitKeyboard
                     ? keyboard.leftShiftKey.isPressed
                     : keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed)
-                    || pad != null && (pad.leftShoulder.isPressed
-                        || pad.leftTrigger.isPressed || pad.rightTrigger.isPressed);
+                    // Controller: hold A to boost (bumpers/triggers no longer boost).
+                    || pad != null && pad.buttonSouth.isPressed;
             bool mute = !playerTwoKeyboard && keyboardAvailable && keyboard.mKey.wasPressedThisFrame;
             bool start = playerTwoKeyboard
                 ? playerTwoConfirm
@@ -591,13 +562,9 @@ namespace CrazyElevator.Managers
                 SelectPressed = selection.magnitude >= .55f,
                 ConfirmPressed = confirm,
                 SkipPressed = skip,
-                BoardingLeftPressed = boardingLeft,
-                BoardingFrontPressed = boardingFront,
-                BoardingRightPressed = boardingRight,
                 KickoutPressed = kickout,
                 PausePressed = pause,
                 OverlayPressed = overlay,
-                CloseDoorsPressed = closeDoors,
                 RepairHeld = repair,
                 BoostHeld = boost,
                 MutePressed = mute,
@@ -627,36 +594,24 @@ namespace CrazyElevator.Managers
             bool pause = input.PausePressed;
             Vector2 select = input.Select;
             Vector2 move = input.Move;
-            bool boost = input.BoostHeld || controllerAssigned && input.RepairHeld;
+            bool boost = input.BoostHeld;
             bool collisionBoost = input.BoostHeld;
             bool confirm = input.ConfirmPressed;
-            bool boardingLeft = input.BoardingLeftPressed;
-            bool boardingFront = input.BoardingFrontPressed;
-            bool boardingRight = input.BoardingRightPressed;
             bool kickout = input.KickoutPressed;
-            bool closeDoors = input.CloseDoorsPressed;
             input = default;
             input.PausePressed = pause;
 
             switch (mode)
             {
-                case TutorialInputMode.OpenDoor:
-                case TutorialInputMode.BoardPassengers:
                 case TutorialInputMode.SelectPassenger:
                 case TutorialInputMode.HelpPassenger:
                 case TutorialInputMode.Kickout:
                     input.Select = select;
                     input.SelectPressed = select.magnitude >= .55f;
-                    input.BoardingLeftPressed = boardingLeft;
-                    input.BoardingFrontPressed = boardingFront;
-                    input.BoardingRightPressed = boardingRight;
                     if (mode == TutorialInputMode.HelpPassenger)
                         input.ConfirmPressed = confirm;
                     else if (mode == TutorialInputMode.Kickout)
                         input.KickoutPressed = kickout;
-                    break;
-                case TutorialInputMode.CloseDoors:
-                    input.CloseDoorsPressed = closeDoors;
                     break;
                 case TutorialInputMode.Move:
                     input.Move = move;
@@ -668,16 +623,9 @@ namespace CrazyElevator.Managers
                     input.BoostHeld = collisionBoost;
                     break;
                 case TutorialInputMode.Boost:
-                case TutorialInputMode.Stop:
                     input.Move = move;
                     input.MovePressed = move.magnitude >= .55f;
                     input.BoostHeld = boost;
-                    if (mode == TutorialInputMode.Stop)
-                    {
-                        input.ConfirmPressed = confirm;
-                        // Lets a car that is somehow parked at the wrong floor leave again.
-                        input.CloseDoorsPressed = closeDoors;
-                    }
                     break;
             }
         }
@@ -741,13 +689,10 @@ namespace CrazyElevator.Managers
                     || ActiveView == GameView.Pause))
                 pause = true;
             bool overlay = keyboard != null && (keyboard.yKey.wasPressedThisFrame || keyboard.tabKey.wasPressedThisFrame);
-            // The same action stops the car or closes its doors to travel.
-            bool closeDoors = confirm;
             bool repair = (keyboard != null && keyboard.rKey.isPressed)
                 || (pad != null && pad.rightShoulder.isPressed);
             bool boost = (keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed))
-                || (pad != null && (pad.leftShoulder.isPressed
-                    || pad.leftTrigger.isPressed || pad.rightTrigger.isPressed));
+                || (pad != null && pad.buttonSouth.isPressed);
             bool mute = keyboard != null && keyboard.mKey.wasPressedThisFrame;
             bool start = (keyboard != null && keyboard.enterKey.wasPressedThisFrame)
                 || (pad != null && (pad.buttonSouth.wasPressedThisFrame
@@ -758,7 +703,6 @@ namespace CrazyElevator.Managers
             KickoutPressed = kickout;
             PausePressed = pause;
             OverlayPressed = overlay;
-            CloseDoorsPressed = closeDoors;
             RepairHeld = repair;
             BoostHeld = boost;
             MutePressed = mute;
@@ -770,7 +714,7 @@ namespace CrazyElevator.Managers
                 PointerPressed = mouse.leftButton.wasPressedThisFrame;
                 PointerReleased = mouse.leftButton.wasReleasedThisFrame;
                 PointerHeld = mouse.leftButton.isPressed;
-                // Left click selects onboard passengers / door buttons; right click is kickout.
+                // Left click selects passengers; right click is kickout.
                 if (mouse.rightButton.wasPressedThisFrame)
                     KickoutPressed = true;
             }
@@ -792,7 +736,6 @@ namespace CrazyElevator.Managers
                 OnOverlay?.Invoke();
             if (confirm) OnConfirm?.Invoke();
             if (kickout) OnKickout?.Invoke();
-            if (closeDoors) OnCloseDoors?.Invoke();
             if (start) OnStart?.Invoke();
         }
 
@@ -802,7 +745,6 @@ namespace CrazyElevator.Managers
             MovePressed = SelectPressed = false;
             ConfirmPressed = KickoutPressed = false;
             PausePressed = OverlayPressed = false;
-            CloseDoorsPressed = false;
             RepairHeld = BoostHeld = false;
             MutePressed = StartPressed = false;
             Pointer = Vector2.zero;

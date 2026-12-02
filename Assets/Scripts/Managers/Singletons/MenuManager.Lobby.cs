@@ -34,6 +34,7 @@ namespace CrazyElevator.Managers
             if (lobbyConfirmFrame[seat] == Time.frameCount) return;
             lobbyConfirmFrame[seat] = Time.frameCount;
             HandleLobbyConfirm(seat);
+            SfxManager.Instance?.PlayMenuConfirm();
         }
 
         void UpdateLobbyCharacterNavigation(int seat, float horizontal)

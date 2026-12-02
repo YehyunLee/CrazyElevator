@@ -17,6 +17,41 @@ namespace CrazyElevator.Managers
         const int CenterStop = ElevatorRound.CenterStop;
         int dockingStop = CenterStop;
         float dockingStartX, dockingTargetX;
+        static readonly Color MapSteel = new Color32(40, 47, 65, 255);
+        static readonly Color[] MapSkyColours =
+        {
+            new Color32(65, 78, 101, 255),  // Office
+            new Color32(77, 59, 105, 255),  // Candy
+            new Color32(24, 68, 85, 255),   // Underwater
+            new Color32(48, 59, 76, 255),   // Forest
+            new Color32(40, 30, 69, 255)    // Space
+        };
+
+        static Color ShaftPalette(int dimension) => MapSkyColours[Mathf.Clamp(dimension, 0, MapSkyColours.Length - 1)];
+
+        static Color TrackPrimaryColour(int dimension)
+        {
+            switch (dimension)
+            {
+                case 1: return new Color32(255, 119, 190, 255); // Candy pink
+                case 2: return new Color32(83, 224, 232, 255);   // Water cyan
+                case 3: return new Color32(139, 226, 164, 255);  // Forest leaf
+                case 4: return new Color32(130, 169, 255, 255);  // Space blue
+                default: return new Color32(128, 173, 224, 255); // Office steel
+            }
+        }
+
+        static Color TrackSecondaryColour(int dimension)
+        {
+            switch (dimension)
+            {
+                case 1: return new Color32(115, 236, 199, 255); // Candy mint
+                case 2: return new Color32(255, 167, 143, 255); // Water coral
+                case 3: return new Color32(218, 151, 238, 255); // Forest bloom
+                case 4: return new Color32(207, 151, 255, 255); // Space violet
+                default: return new Color32(181, 204, 230, 255);
+            }
+        }
 
         // These are authored groups in Assets/Prefabs/Resources/ExteriorWorld.prefab.
         // Keep every band editable; a round only toggles its visible world art.
@@ -25,7 +60,11 @@ namespace CrazyElevator.Managers
             if (WorldOwner != this || round == null || round.ActiveDimension < 0
                 || exteriorCar == null || exteriorCar.parent == null) return;
             Transform world = exteriorCar.parent;
-            SyncShaftBounds(world);
+            Color sky = ShaftPalette(round.ActiveDimension);
+            Color trackAccent = TrackPrimaryColour(round.ActiveDimension);
+            // Every track in a world shares its accent: centre guide rails, floor
+            // rails and side tracks (see also StyleThemedSideTrack).
+            SyncShaftBounds(world, Color.Lerp(MapSteel, trackAccent, .8f));
             Transform bands = world.Find("Shaft World Bands");
             if (bands != null)
                 foreach (Transform band in bands)
@@ -40,6 +79,7 @@ namespace CrazyElevator.Managers
                             HideBandSpillover(world, band, round);
                             if (dimension == 0) HideOfficeOuterWalls(band);
                             else if (dimension == 1) HideCandyTopFloorSpillover(world, band, round);
+                            GradeShaftScenery(band, sky, .08f);
                         }
                         band.gameObject.SetActive(dimension == round.ActiveDimension);
                     }
@@ -56,16 +96,22 @@ namespace CrazyElevator.Managers
                     else if (backdrop.name == "Water Backdrop")
                         backdrop.gameObject.SetActive(round.ActiveDimension == 2);
                     else if (backdrop.name == "Forest Backdrop")
+                        backdrop.gameObject.SetActive(false);
+                    else if (backdrop.name == "Forest Illustration")
                         backdrop.gameObject.SetActive(round.ActiveDimension == 3);
                     else if (backdrop.name == "Space Backdrop")
                         backdrop.gameObject.SetActive(round.ActiveDimension == 4);
+                    if (backdrop.gameObject.activeSelf) GradeShaftScenery(backdrop, sky, .10f);
                 }
 
             Transform rails = world.Find("Floor Rails");
             if (rails != null)
                 foreach (Transform rail in rails)
                     if (TryAuthoredFloorNumber(rail.name, "Floor rail ", out int floor))
+                    {
                         rail.gameObject.SetActive(round.ContainsFloor(floor));
+                        if (rail.gameObject.activeSelf) StyleFloorRail(rail, trackAccent);
+                    }
 
             Transform sideTracks = world.Find("Side Tracks");
             if (sideTracks != null)
@@ -79,6 +125,16 @@ namespace CrazyElevator.Managers
                     bool inWorld = track.Bottom < round.MaxFloor && track.Top > round.MinFloor;
                     if (inWorld) FitSideTrackToWorld(trackView, track, round.MinFloor, round.MaxFloor);
                     trackView.gameObject.SetActive(inWorld && SideTrackEnabledInRound(trackIndex, roundNumber));
+                    if (trackView.gameObject.activeSelf)
+                    {
+                        StyleRailPart(trackView.Find("Spine"), Color.Lerp(MapSteel, trackAccent, .55f));
+                        StyleRailPart(trackView.Find("Left post"), trackAccent);
+                        StyleRailPart(trackView.Find("Right post"), trackAccent);
+                        StyleRailPart(trackView.Find("Top bumper"), trackAccent);
+                        StyleRailPart(trackView.Find("Bottom bumper"), trackAccent);
+                        StyleThemedSideTrack(trackView, trackIndex, track,
+                            round.ActiveDimension, round.MinFloor, round.MaxFloor);
+                    }
                 }
             }
 
@@ -94,30 +150,238 @@ namespace CrazyElevator.Managers
                 if (TryAuthoredFloorNumber(part.name, "World landing ", out int floor)
                     || TryAuthoredFloorNumber(part.name, "Shaft landing ", out floor)
                     || TryAuthoredFloorNumber(part.name, "Sign \u2022 ", out floor))
+                {
                     part.gameObject.SetActive(round.ContainsFloor(floor));
+                    if (part.gameObject.activeSelf && part.name.Contains("landing"))
+                        GradeShaftScenery(part, sky, .08f);
+                }
             }
         }
 
-        void SyncShaftBounds(Transform world)
+        static void GradeShaftScenery(Transform root, Color sky, float strength)
         {
-            // Stop exactly at the first and sixth floor levels. The former
-            // extra margins exposed the shaft into floors outside this round.
+            var tint = new MaterialPropertyBlock();
+            foreach (var renderer in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (renderer.GetComponent<TextMesh>() != null) continue;
+                Material[] materials = renderer.sharedMaterials;
+                if (materials.Length == 1 && materials[0] != null
+                    && (materials[0].name == "Candy_Sky" || materials[0].name == "Candy_Hill"
+                        || materials[0].name == "Water_Sky")) renderer.enabled = true;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    Material material = materials[i];
+                    if (material == null) continue;
+                    tint.Clear();
+                    renderer.GetPropertyBlock(tint, i);
+                    GradeSurfaceColour(material, tint, "_BaseColor", sky, strength);
+                    GradeSurfaceColour(material, tint, "_Color", sky, strength);
+                    GradeSurfaceColour(material, tint, "_StripeColor", sky, strength);
+                    renderer.SetPropertyBlock(tint, i);
+                }
+            }
+        }
+
+        static void GradeSurfaceColour(Material material, MaterialPropertyBlock tint, string property,
+            Color sky, float strength)
+        {
+            if (!material.HasProperty(property)) return;
+            Color original = material.GetColor(property);
+            Color graded = Color.Lerp(original, sky, strength);
+            graded.a = original.a;
+            tint.SetColor(property, graded);
+        }
+
+        // The artists' FBX is fitted to the whole camera, including the wide
+        // shared view. Cache the authored transform so resizing never compounds.
+        readonly Dictionary<Transform, (Vector3 position, Vector3 scale)> authoredBackdrops
+            = new Dictionary<Transform, (Vector3, Vector3)>();
+        readonly Dictionary<Transform, Vector3> authoredBackdropSkies = new Dictionary<Transform, Vector3>();
+
+        void FitAuthoredBackdrop(Transform world, Camera camera)
+        {
+            Transform backdrops = world.Find("World Backdrops");
+            if (backdrops == null || round.ActiveDimension == 0) return;
+            if (round.ActiveDimension == 3)
+            {
+                FitForestIllustration(world, camera, backdrops.Find("Forest Illustration"));
+                return;
+            }
+            string name = round.ActiveDimension == 1 ? "Candy Backdrop"
+                : round.ActiveDimension == 2 ? "Water Backdrop"
+                : "Space Backdrop";
+            Transform backdrop = backdrops.Find(name);
+            if (backdrop == null || !backdrop.gameObject.activeInHierarchy) return;
+            Transform sky = backdrop.Find(round.ActiveDimension == 1 ? "BG" : "pPlane1");
+            Renderer surface = sky != null ? sky.GetComponent<Renderer>() : null;
+            if (surface == null) return;
+            surface.enabled = true;
+            if (!authoredBackdrops.TryGetValue(backdrop, out var authored))
+            {
+                authored = (backdrop.localPosition, backdrop.localScale);
+                authoredBackdrops.Add(backdrop, authored);
+            }
+            backdrop.localPosition = authored.position;
+            backdrop.localScale = authored.scale;
+            if (!authoredBackdropSkies.TryGetValue(sky, out Vector3 skyScale))
+            {
+                skyScale = sky.localScale;
+                authoredBackdropSkies.Add(sky, skyScale);
+            }
+            sky.localScale = skyScale;
+            Bounds bounds = surface.bounds;
+            Vector3 localCentre = world.InverseTransformPoint(bounds.center);
+            Vector3 cameraPosition = world.InverseTransformPoint(camera.transform.position);
+            Vector3 cameraForward = world.InverseTransformDirection(camera.transform.forward);
+            if (Mathf.Abs(cameraForward.z) < .01f || bounds.size.x < .01f || bounds.size.y < .01f) return;
+            float distance = (localCentre.z - cameraPosition.z) / cameraForward.z;
+            if (distance <= 0f) return;
+            Vector3 screenCentre = cameraPosition + cameraForward * distance;
+            float height = 2f * distance * Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad) * 1.4f;
+            float width = height * camera.aspect;
+            Vector3 worldScale = world.lossyScale;
+            float authoredHeight = bounds.size.y / Mathf.Max(.001f, Mathf.Abs(worldScale.y));
+            backdrop.localScale = authored.scale * (height / authoredHeight);
+            float skyWidth = surface.bounds.size.x / Mathf.Max(.001f, Mathf.Abs(worldScale.x));
+            if (skyWidth > .01f && skyWidth < width)
+                sky.localScale = Vector3.Scale(skyScale, new Vector3(width / skyWidth, 1f, 1f));
+            // Tilted sky planes need extra coverage at the far edge of the view.
+            sky.localScale *= 1.25f;
+            Vector3 resizedCentre = world.InverseTransformPoint(surface.bounds.center);
+            backdrop.localPosition += new Vector3(screenCentre.x - resizedCentre.x,
+                screenCentre.y - resizedCentre.y, 0f);
+        }
+
+        static void FitForestIllustration(Transform world, Camera camera, Transform illustration)
+        {
+            if (illustration == null || !illustration.gameObject.activeInHierarchy) return;
+            const float backdropDepth = 60f;
+            const float safety = 1.16f;
+            Vector3 cameraPosition = world.InverseTransformPoint(camera.transform.position);
+            Vector3 cameraForward = world.InverseTransformDirection(camera.transform.forward);
+            if (cameraForward.z <= .01f) return;
+            float distance = (backdropDepth - cameraPosition.z) / cameraForward.z;
+            if (distance <= 0f) return;
+
+            Vector3 centre = cameraPosition + cameraForward * distance;
+            float viewHeight = 2f * distance * Mathf.Tan(camera.fieldOfView * .5f * Mathf.Deg2Rad);
+            float viewWidth = viewHeight * camera.aspect;
+            Renderer renderer = illustration.GetComponent<Renderer>();
+            Texture texture = renderer != null && renderer.sharedMaterial != null
+                ? renderer.sharedMaterial.GetTexture("_BaseMap") : null;
+            float imageAspect = texture != null && texture.height > 0
+                ? texture.width / (float)texture.height : 1.43f;
+            float height = Mathf.Max(viewHeight, viewWidth / imageAspect) * safety;
+            illustration.localPosition = new Vector3(centre.x, centre.y, backdropDepth);
+            illustration.localRotation = Quaternion.identity;
+            illustration.localScale = new Vector3(height * imageAspect, height, 1f);
+        }
+
+        static void StyleFloorRail(Transform rail, Color accent)
+        {
+            StyleRailPart(rail.Find("Rail"), accent, .48f);
+            StyleRailPart(rail.Find("Girder"), Color.Lerp(MapSteel, accent, .28f), .82f);
+            StyleRailPart(rail.Find("Stop left"), accent);
+            StyleRailPart(rail.Find("Stop right"), accent);
+        }
+
+        readonly Dictionary<Transform, (int dimension, int bottom, int top)> themedTrackStyleCache
+            = new Dictionary<Transform, (int, int, int)>();
+
+        void StyleThemedSideTrack(Transform view, int trackIndex, SideTrack track,
+            int dimension, int minFloor, int maxFloor)
+        {
+            bool curved = dimension > 0;
+            Transform themedRails = view.Find("Themed rails");
+            if (themedRails == null) return;
+
+            int bottom = Mathf.Max(track.Bottom, minFloor);
+            int top = Mathf.Min(track.Top, maxFloor);
+            if (themedTrackStyleCache.TryGetValue(view, out var cached)
+                && cached.dimension == dimension && cached.bottom == bottom && cached.top == top)
+                return;
+            themedTrackStyleCache[view] = (dimension, bottom, top);
+
+            themedRails.gameObject.SetActive(curved);
+            foreach (string partName in new[] { "Spine", "Left post", "Right post" })
+            {
+                Transform part = view.Find(partName);
+                Renderer mesh = part != null ? part.GetComponent<Renderer>() : null;
+                if (mesh != null) mesh.enabled = !curved;
+            }
+            if (!curved || top <= bottom) return;
+
+            int pointCount = Mathf.Max(9, Mathf.CeilToInt((top - bottom) * 8f) + 1);
+            float centreFloor = (bottom + top) * .5f;
+            Color main = TrackPrimaryColour(dimension);
+            Color trim = TrackSecondaryColour(dimension);
+            for (int railIndex = 0; railIndex < themedRails.childCount; railIndex++)
+            {
+                Transform railObject = themedRails.GetChild(railIndex);
+                LineRenderer line = railObject.GetComponent<LineRenderer>();
+                if (line == null) continue;
+                line.enabled = true;
+                line.useWorldSpace = false;
+                line.positionCount = pointCount;
+                line.startWidth = line.endWidth = railIndex == 1 ? .34f : .2f;
+                Color lineColour = railIndex == 1 ? Color.Lerp(main, MapSteel, .25f) : main;
+                line.startColor = line.endColor = lineColour;
+                // The line material may ignore vertex colour; tint it directly too.
+                var tint = new MaterialPropertyBlock();
+                line.GetPropertyBlock(tint);
+                tint.SetColor("_BaseColor", lineColour);
+                tint.SetColor("_Color", lineColour);
+                line.SetPropertyBlock(tint);
+
+                float railOffset = railIndex == 0 ? -1.5f : railIndex == 2 ? 1.5f : 0f;
+                float depth = railIndex == 1 ? .9f : 0f;
+                var points = new Vector3[pointCount];
+                for (int i = 0; i < pointCount; i++)
+                {
+                    float progress = i / (float)(pointCount - 1);
+                    float floor = Mathf.Lerp(bottom, top, progress);
+                    float bend = SideTrackCurveOffset(dimension, trackIndex, floor);
+                    points[i] = new Vector3(railOffset + bend,
+                        (floor - centreFloor) * ShaftFloorHeight, depth);
+                }
+                line.SetPositions(points);
+            }
+        }
+
+        static void StyleRailPart(Transform part, Color colour, float height = 0f)
+        {
+            if (part == null) return;
+            if (height > 0f)
+            {
+                Vector3 scale = part.localScale;
+                scale.y = height;
+                part.localScale = scale;
+            }
+            var renderer = part.GetComponent<Renderer>();
+            if (renderer == null) return;
+            var tint = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(tint);
+            tint.SetColor("_BaseColor", colour);
+            tint.SetColor("_Color", colour);
+            tint.SetFloat("_StripeScale", 0f);
+            renderer.SetPropertyBlock(tint);
+        }
+
+        void SyncShaftBounds(Transform world, Color guideRailColour)
+        {
+            // Trim the rails to the first and last playable landings.
             float bottom = round.MinFloor * ShaftFloorHeight;
             float top = round.MaxFloor * ShaftFloorHeight;
             float railHeight = top - bottom;
             float railCentre = (top + bottom) * .5f;
 
             foreach (string name in new[] { "Left guide rail", "Right guide rail" })
-            {
-                Transform rail = world.Find(name);
-                if (rail == null) continue;
-                Vector3 scale = rail.localScale;
-                scale.y = railHeight;
-                rail.localScale = scale;
-                Vector3 position = rail.localPosition;
-                position.y = railCentre;
-                rail.localPosition = position;
-            }
+                FitGuideRail(world.Find(name), railHeight, railCentre, guideRailColour);
+
+            Transform duelRails = world.Find("Duel guide rails");
+            if (duelRails != null)
+                foreach (Transform rail in duelRails)
+                    FitGuideRail(rail, railHeight, railCentre, guideRailColour);
 
             Transform bottomCap = world.Find("Shaft bottom");
             if (bottomCap != null)
@@ -133,12 +397,19 @@ namespace CrazyElevator.Managers
                 topCap.gameObject.SetActive(false);
         }
 
+        static void FitGuideRail(Transform rail, float height, float centre, Color colour)
+        {
+            if (rail == null) return;
+            StyleRailPart(rail, colour, height);
+            Vector3 position = rail.localPosition;
+            position.y = centre;
+            rail.localPosition = position;
+        }
+
         static void HideBandSpillover(Transform world, Transform band, ElevatorRound activeRound)
         {
-            // The authored bands still contain eight floors. Their extra upper
-            // modules include loose walls and scenery as well as floor roots,
-            // so clip every part by its world-space floor instead of relying on
-            // one prefab's child names.
+            // The upper modules include loose walls and scenery as well as
+            // floor roots, so identify spillover by world height.
             Transform[] parts = band.GetComponentsInChildren<Transform>(true);
             for (int i = 1; i < parts.Length; i++)
             {
@@ -161,7 +432,7 @@ namespace CrazyElevator.Managers
         static void SetOfficeTopArtBoundary(Transform world, Transform bands, ElevatorRound activeRound)
         {
             // Stretch the lowest office band to the visual cap. Keep the roof above
-            // the sixth playable floor without adding another gameplay floor.
+            // the last playable floor without adding another gameplay floor.
             float lowestBandY = float.MaxValue;
             foreach (Transform band in bands)
                 if (band.name.StartsWith("Office Band"))
@@ -210,14 +481,12 @@ namespace CrazyElevator.Managers
 
         static void HideCandyTopFloorSpillover(Transform world, Transform band, ElevatorRound activeRound)
         {
-            // Props on Candy's sixth floor extend past the final playable slab.
-            int topCandyFloorNumber = 4 + (ElevatorRound.FloorsPerDimension - 1) % 4;
-            string topCandyFloorName = "Candy Floor " + topCandyFloorNumber;
+            // Props on Candy's top floor extend past the final playable slab.
             Transform[] parts = band.GetComponentsInChildren<Transform>(true);
             Transform topFloor = null;
             foreach (Transform part in parts)
             {
-                if (part.name != topCandyFloorName) continue;
+                if (!part.name.StartsWith("Candy Floor ")) continue;
                 int floor = Mathf.RoundToInt(
                     world.InverseTransformPoint(part.position).y / ShaftFloorHeight);
                 if (floor == activeRound.MaxFloor)
@@ -260,7 +529,7 @@ namespace CrazyElevator.Managers
             if (topBumper != null)
             {
                 // A clipped endpoint is the level boundary; don't leave a gray
-                // bumper projecting above the sixth floor.
+                // bumper projecting above the top floor.
                 topBumper.gameObject.SetActive(track.Top < maxFloor);
                 if (topBumper.gameObject.activeSelf)
                 {
@@ -313,19 +582,6 @@ namespace CrazyElevator.Managers
             return -1;
         }
 
-        // A side stop is only used when its floor rail reaches it without crossing a teleport gate.
-        static bool StopReachable(int floor, int stop)
-        {
-            if (stop == CenterStop) return true;
-            int roundNumber = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
-            if (!TeleportersEnabledInRound(roundNumber)) return true;
-            float low = Mathf.Min(ElevatorMatchType.ShaftCenterX, StopWorldX(stop)) - 1f;
-            float high = Mathf.Max(ElevatorMatchType.ShaftCenterX, StopWorldX(stop)) + 1f;
-            foreach (TeleportGate gate in TeleportGates)
-                if (gate.Floor == floor && gate.X >= low && gate.X <= high) return false;
-            return true;
-        }
-
         public static string StopTag(int floor, int stop)
         {
             floor = ElevatorRound.FloorNumber(floor);
@@ -361,31 +617,45 @@ namespace CrazyElevator.Managers
             dockingStop = stop;
             dockingStartX = RouteLateralX;
             dockingTargetX = StopX(dockingStop);
-            dockingSeconds = Mathf.Clamp(Mathf.Max(dockingSeconds, Mathf.Abs(dockingTargetX - dockingStartX) / 12f), .35f, 1f);
+            dockingSeconds = Mathf.Clamp(Mathf.Max(dockingSeconds, Mathf.Abs(dockingTargetX - dockingStartX) / 18f), .22f, .6f);
             railRiding = false;
             railVelocity = 0f;
         }
 
         // Reaching an onboard rider's floor and stop docks there by itself; the doors then open as usual.
-        // The tutorial keeps the manual stop so its STOP card still teaches the button.
-        [SerializeField, Tooltip("Dock automatically on reaching an onboard rider's floor and stop.")]
+        [SerializeField, Tooltip("Dock automatically when a waiting passenger or onboard destination is reached.")]
         bool autoStopAtDestinations = true;
 
         bool AutoStopAtDestination()
         {
-            if (!autoStopAtDestinations || phase != Phase.Moving || MenuManager.TutorialActive
-                || worldForcedRailTime > 0f) return false;
+            if (!autoStopAtDestinations || phase != Phase.Moving || worldForcedRailTime > 0f) return false;
             int floor = NearbyFloor;
             if (Mathf.Abs(travelFloor - floor) > stopWindow) return false;
             int stop = StopOnTrack(RouteLateralX);
-            if (stop < 0 || floor == round.Floor && stop == round.Stop) return false;
+            if (stop < 0) return false;
+            // The landing just left only re-docks for a pickup: a rider who appeared
+            // there afterwards, or one reached by switching lanes. A short cooldown
+            // stops a car that has just departed from docking straight back.
+            bool sameDock = floor == round.Floor && stop == round.Stop;
+            if (sameDock && Time.time - lastDepartureTime < .8f) return false;
+            if (MenuManager.TutorialActive && !MenuManager.TutorialCanAutoStopAt(this, floor, stop))
+                return false;
             foreach (Rider rider in round.Riders)
-                if (round.Owns(rider) && !exiting.ContainsKey(rider)
-                    && rider.Destination == floor && rider.DestinationStop == stop)
+            {
+                bool dropOff = round.Owns(rider) && !exiting.ContainsKey(rider)
+                    && rider.Destination == floor && rider.DestinationStop == stop;
+                // IsOffered also requires the elevator's current discrete floor,
+                // so it is false while travelling toward this rider's landing.
+                bool pickup = !rider.Boarded && round.IsQueuedAtStop(rider)
+                    && rider.Origin == floor && rider.OriginStop == stop && HasBoardingSpace(rider)
+                    && AtPickupLane(rider);
+                if (sameDock && (!pickup || leftBehindRiders.Contains(rider))) continue;
+                if (dropOff || pickup)
                 {
                     RequestFloorStop();
                     return phase == Phase.Docking;
                 }
+            }
             return false;
         }
 
@@ -409,6 +679,19 @@ namespace CrazyElevator.Managers
         void DrawDestinationBeacons()
         {
             if (round == null || exteriorCamera == null || exteriorCar == null) return;
+            Rider target = NearestDelivery();
+            Rect view = Match != null ? Match.ViewRect(Seat) : new Rect(0f, 0f, Screen.width, Screen.height);
+            float size = MenuPresentation.GameplayHudScale(view.width, view.height);
+            if (target != null)
+                DrawDestinationBeacon(view, size, target.Destination, target.DestinationStop, target.IsVip);
+            else if (NearestDuelPickup() is Rider pickup)
+                DrawDestinationBeacon(view, size, pickup.Origin, pickup.OriginStop, false, pickup: true,
+                    x: PickupX(pickup));
+        }
+
+        internal Rider NearestDelivery()
+        {
+            if (round == null) return null;
             Rider target = null;
             float bestDistance = float.PositiveInfinity;
             foreach (Rider rider in round.Riders)
@@ -421,18 +704,22 @@ namespace CrazyElevator.Managers
                 target = rider;
                 bestDistance = distance;
             }
-            if (target == null) return;
-            Rect view = Match != null ? Match.ViewRect(Seat) : new Rect(0f, 0f, Screen.width, Screen.height);
-            float size = MenuPresentation.GameplayHudScale(view.width, view.height);
-            DrawDestinationBeacon(view, size, target.Destination, target.DestinationStop, target.IsVip);
+            return target;
         }
 
+        internal Vector3 MapPoint(float x, int floor)
+            => exteriorCar.parent.TransformPoint(new Vector3(x, floor * ShaftFloorHeight, -2.15f));
+
+        internal Vector3 MapLanding(Rider rider) => MapPoint(StopX(rider.DestinationStop), rider.Destination);
+
         // On screen the landing glows under a bouncing arrow. Off screen an arrow on the view edge points at it.
-        void DrawDestinationBeacon(Rect view, float size, int floor, int stop, bool vip)
+        void DrawDestinationBeacon(Rect view, float size, int floor, int stop, bool vip, bool pickup = false,
+            float x = float.NaN)
         {
-            float x = StopX(stop), y = floor * ShaftFloorHeight;
+            if (float.IsNaN(x)) x = StopX(stop);
+            float y = floor * ShaftFloorHeight;
             Vector2 spot = GuiPoint(new Vector3(x, y + 1.6f, BeaconDepth), out bool inFront);
-            string label = "F" + ElevatorRound.FloorNumber(floor) + StopSide(stop);
+            string label = (pickup ? "PICKUP " : "") + "F" + ElevatorRound.FloorNumber(floor) + StopSide(stop);
             if (inFront && Inset(view, 12f * size, 12f * size, 12f * size, 12f * size).Contains(spot))
                 DrawLandingHighlight(view, size, x, y, stop == CenterStop ? 4.6f : 2.6f, label, vip);
             else
@@ -620,42 +907,57 @@ namespace CrazyElevator.Managers
 
         // A floor queue belongs to its landing, never to whichever car is
         // currently parked there. A second car cannot drag it to another lane.
-        Vector3 WaitingCabinOrigin(Rider rider)
+        Vector3 WaitingCabinOrigin(Rider rider) => PhysicalCabinOrigin(PickupX(rider), rider.Origin);
+
+        // The space between shafts is not a doorway. Centre riders wait in front
+        // of one actual shaft, with a fixed lane for each captured queue slot.
+        float CentreQueueLaneX(Rider rider)
         {
-            float x = StopWorldX(rider.OriginStop);
-            if (rider.OriginStop == CenterStop && rider.PickupDoor == BoardingDoor.Front)
-            {
-                // The space between shafts is not a doorway. Use the actual
-                // shaft fronts, with a fixed lane for each captured queue slot.
-                int frontSlot = Mathf.Max(0, rider.PickupQueueSlot) / 3;
-                bool right = (frontSlot + (Match != null ? rider.Origin : 0)) % 2 != 0;
-                x = right ? RightShaftX : LeftShaftX;
-            }
-            return PhysicalCabinOrigin(x, rider.Origin);
+            int frontSlot = Mathf.Max(0, rider.PickupQueueSlot) / 3;
+            bool right = (frontSlot + (Match != null ? rider.Origin : 0)) % 2 != 0;
+            return right ? RightShaftX : LeftShaftX;
         }
 
-        // Centre landings serve two shafts. Keep side queues beyond the outer
-        // cabin edges rather than standing inside either parked elevator.
-        Vector3 WaitingWorldPosition(Rider rider)
+        // Where a waiting rider can be picked up: exactly in front of their queue.
+        internal float PickupX(Rider rider)
+            => rider.OriginStop == CenterStop ? CentreQueueLaneX(rider) : StopWorldX(rider.OriginStop);
+
+        // With only the front door, the car must be in the rider's own lane: a car
+        // on the neighbouring centre shaft cannot board them. Drop-offs work from
+        // either centre lane. The tutorial keeps its single-lane practice.
+        const float PickupLaneReach = 1.2f;
+
+        // Docked at the centre stop beside riders queued in the other lane.
+        void WarnWrongPickupLane()
         {
-            Vector3 position = WaitingQueuePosition(rider);
-            if (rider.OriginStop == CenterStop && rider.PickupDoor != BoardingDoor.Front)
+            if (IsNpc || round == null || round.Stop != CenterStop || MenuManager.TutorialActive) return;
+            foreach (Rider rider in round.Riders)
             {
-                float halfSpan = Match != null ? Match.shaftSpacing * .5f : SoloShaftOffset;
-                position += BoardingDoorOutward(rider.PickupDoor) * (halfSpan / PhysicalCabinScale);
+                if (!round.IsOffered(rider) || AtPickupLane(rider)) continue;
+                ShowActionFeedback("WRONG LANE! PULL UP IN FRONT OF THEM", false, true);
+                notice = "Passengers only board through the front door. Switch lanes with "
+                    + GameplayHorizontalKeys + " and stop in front of the queue.";
+                return;
             }
-            return WaitingCabinOrigin(rider) + PhysicalCabinRotation * (position * PhysicalCabinScale);
         }
+        // An Alien aboard beams riders in from either centre lane.
+        internal bool AtPickupLane(Rider rider)
+            => rider == null || MenuManager.TutorialActive || rider.OriginStop != CenterStop
+                || Mathf.Abs(RouteLateralX - CentreQueueLaneX(rider)) <= PickupLaneReach
+                || round != null && round.HasOnboardFeature(PassengerFeature.UfoLink) && OnMainShaft(RouteLateralX);
+
+        Vector3 WaitingWorldPosition(Rider rider)
+            => WaitingCabinOrigin(rider) + PhysicalCabinRotation * (WaitingQueuePosition(rider) * PhysicalCabinScale);
 
         void PlaceWaitingPassenger(Rider rider, CrowdFigure figure)
         {
             float wave = Mathf.Sin(figure.Clock * IdleBobSpeed + IdleBobPhase(rider));
             figure.Root.localPosition = WaitingWorldPosition(rider)
                 + Vector3.up * (IdleBobHeight * wave * wave * PhysicalCabinScale);
-            float facing = rider.PickupDoor == BoardingDoor.Left ? 90f
-                : rider.PickupDoor == BoardingDoor.Right ? -90f : 180f;
-            figure.Root.localRotation = PhysicalCabinRotation * Quaternion.Euler(0f, facing, wave * IdleWaddleDegrees);
-            float passengerScale = DisplayBuildingView ? ShaftPassengerVisualScale : PassengerVisualScale;
+            figure.Root.localRotation = PhysicalCabinRotation * Quaternion.Euler(0f, 180f, wave * IdleWaddleDegrees);
+            float passengerScale = PassengerVisualScale;
+            if (DisplayBuildingView)
+                passengerScale = UsesShaftOverview ? OverviewPassengerVisualScale : ShaftPassengerVisualScale;
             figure.Root.localScale = Vector3.one * (PhysicalCabinScale * passengerScale);
             PassengerView view = figure.Root.GetComponent<PassengerView>();
             if (view.destination != null)
@@ -701,6 +1003,10 @@ namespace CrazyElevator.Managers
                 bool waiting = featuredVip || rider.Origin >= MinTravelFloor && rider.Origin <= MaxTravelFloor
                     && rider.Origin >= low - CrowdFloorRange
                     && rider.Origin <= high + CrowdFloorRange && round.IsQueuedAtStop(rider);
+                // The tutorial only needs the riders a docked car is boarding;
+                // the rest of the queue would pile up in front of the shafts.
+                if (waiting && !featuredVip && MenuManager.TutorialActive)
+                    waiting = TutorialBoardsFrom(this, rider) || TutorialBoardsFrom(rival, rider);
                 if (waiting || movingWithUfo)
                 {
                     if (figure == null || figure.Root == null)
@@ -734,6 +1040,11 @@ namespace CrazyElevator.Managers
             }
         }
 
+        static bool TutorialBoardsFrom(ElevatorManager car, Rider rider)
+            => car != null && car.round != null && car.round.Floor == rider.Origin
+                && car.CurrentPassengers.Count < ElevatorRound.PracticePassengersPerSeat
+                && MenuManager.TutorialAllowsAutoBoarding(car);
+
         void ClearShaftCrowd()
         {
             foreach (CrowdFigure figure in crowd.Values)
@@ -754,18 +1065,22 @@ namespace CrazyElevator.Managers
         }
         // ---------- CPU navigation ----------
         int npcTargetStop = CenterStop;
+        // The exact lane of a centre-stop pickup, or NaN when any centre lane will do.
+        float npcTargetLaneX = float.NaN;
 
         // Pick the nearest useful stop: an onboard rider's destination or a waiting queue.
         public void NpcChooseFloor()
         {
             if (!IsBoarding || round == null) return;
-            if (!FindNpcTarget(out int target, out int stop))
+            if (!FindNpcTarget(round.Floor, StopX(round.Stop), false, out int target, out int stop, out float laneX))
             {
                 target = round.Floor < MaxTravelFloor ? round.Floor + 1 : Mathf.Max(MinTravelFloor, round.Floor - 1);
                 stop = CenterStop;
+                laneX = float.NaN;
             }
             npcTargetFloor = Mathf.Clamp(target, MinTravelFloor, MaxTravelFloor);
             npcTargetStop = stop;
+            npcTargetLaneX = laneX;
             if (npcTargetFloor != round.Floor) travelDirection = npcTargetFloor > round.Floor ? 1 : -1;
             CloseAndTravel();
         }
@@ -774,7 +1089,8 @@ namespace CrazyElevator.Managers
         {
             if (strongCollisionRecoil && collisionRecoilTimer > 0f) return;
             if (phase != Phase.Moving || round == null || npcTargetFloor < 0) return;
-            float targetX = StopX(npcTargetStop);
+            TickNpcBrain();
+            float targetX = float.IsNaN(npcTargetLaneX) ? StopX(npcTargetStop) : npcTargetLaneX;
             if (railRiding)
             {
                 NpcDriveRail(targetX);
@@ -787,15 +1103,19 @@ namespace CrazyElevator.Managers
             {
                 int targetDirection = npcTargetFloor > travelFloor ? 1 : -1;
                 if (targetDirection != travelDirection)
-                {
                     travelDirection = targetDirection;
-                    travelVelocity = targetDirection * Mathf.Abs(travelVelocity);
-                }
             }
+            // Match the player's normal cruise by default. The CPU only boosts
+            // on longer vertical runs, instead of accelerating continuously.
             boostAxis = travelDirection;
-            boostHeld = true;
+            boostHeld = Mathf.Abs(npcTargetFloor - travelFloor) > 1.5f;
             bool onTargetTrack = npcTargetStop == CenterStop
-                ? OnMainShaft(RouteLateralX) : Mathf.Abs(RouteLateralX - targetX) <= StopReach;
+                ? OnMainShaft(RouteLateralX) && (float.IsNaN(npcTargetLaneX)
+                    || Mathf.Abs(RouteLateralX - npcTargetLaneX) <= PickupLaneReach)
+                : Mathf.Abs(RouteLateralX - targetX) <= StopReach;
+            // On the wrong centre lane for a pickup: change lanes while climbing.
+            if (!onTargetTrack && Match != null && npcTargetStop == CenterStop && OnMainShaft(RouteLateralX))
+                Match.RequestTrack(this, npcTargetLaneX > RouteLateralX ? 1 : -1);
             if (onTargetTrack)
             {
                 if (!CanStopAtFloor || NearbyFloor != npcTargetFloor) return;
@@ -820,32 +1140,104 @@ namespace CrazyElevator.Managers
                 if (Mathf.Abs(distance) <= 2.5f) RequestFloorStop();
                 return;
             }
-            float toCentre = ElevatorMatchType.ShaftCenterX - routeLateralX;
-            routeSteer = Mathf.Abs(toCentre) > .5f ? Mathf.Sign(toCentre) : 0f;
+            // Ride to the nearest real track that leaves toward the target floor.
+            // (Steering to the gap between the centre lanes parked the CPU on the
+            // rail with no track to catch.)
             pendingTrackDirection = npcTargetFloor > railFloor ? 1 : -1;
+            if (railFloor >= MaxTravelFloor) pendingTrackDirection = -1;
+            else if (railFloor <= MinTravelFloor) pendingTrackDirection = 1;
+            if (TryGetGlideToTrack(out int glide)) routeSteer = glide;
+            else
+            {
+                float toLane = NearestShaftX(routeLateralX) - routeLateralX;
+                routeSteer = Mathf.Abs(toLane) > .3f ? Mathf.Sign(toLane) : 0f;
+            }
         }
 
-        bool FindNpcTarget(out int floor, out int stop)
+        // ---------- CPU brain: re-plan while driving and never stay stuck ----------
+        float npcReplanClock, npcStallClock;
+        Vector2 npcStallAnchor;
+
+        void TickNpcBrain()
+        {
+            float dt = Time.deltaTime;
+            npcReplanClock -= dt;
+            if (npcReplanClock <= 0f)
+            {
+                // Pickups get claimed and new ones appear: keep choosing the best
+                // target from where the car actually is, not from its last stop.
+                npcReplanClock = .6f;
+                if (FindNpcTarget(travelFloor, RouteLateralX, true, out int floor, out int stop, out float lane))
+                {
+                    npcTargetFloor = floor;
+                    npcTargetStop = stop;
+                    npcTargetLaneX = lane;
+                }
+            }
+            Vector2 position = ShaftRoutePosition;
+            if ((position - npcStallAnchor).sqrMagnitude > .2f)
+            {
+                npcStallAnchor = position;
+                npcStallClock = 0f;
+                return;
+            }
+            npcStallClock += dt;
+            if (npcStallClock < .9f) return;
+            npcStallClock = 0f;
+            UnstickNpc();
+        }
+
+        void UnstickNpc()
+        {
+            if (railRiding)
+            {
+                // Parked on a rail: take whichever track is closest.
+                pendingTrackDirection = railFloor >= MaxTravelFloor ? -1 : railFloor <= MinTravelFloor ? 1
+                    : npcTargetFloor >= railFloor ? 1 : -1;
+                return;
+            }
+            // Blocked in the shaft (usually by the other car): change lane and
+            // pick a fresh target in the other direction.
+            if (Match != null && OnMainShaft(RouteLateralX))
+                Match.RequestTrack(this, Match.TrackNumber(this) == 1 ? 1 : -1);
+            RetargetNpcAfterCollision();
+        }
+
+        // Best stop for the CPU, measured from a floor/x position. While moving, the
+        // landing it just left is skipped for a moment so it does not bounce back.
+        bool FindNpcTarget(float fromFloor, float fromX, bool moving, out int floor, out int stop, out float laneX)
         {
             floor = -1;
             stop = CenterStop;
+            laneX = float.NaN;
             float best = float.MaxValue;
             foreach (Rider rider in round.Riders)
             {
                 int riderFloor, riderStop;
+                float riderLane = float.NaN;
                 if (round.Owns(rider)) { riderFloor = rider.Destination; riderStop = rider.DestinationStop; }
                 else if (round.IsQueuedAtStop(rider) && round.HasCapacityFor(rider))
-                { riderFloor = rider.Origin; riderStop = rider.OriginStop; }
+                {
+                    riderFloor = rider.Origin; riderStop = rider.OriginStop;
+                    if (riderStop == CenterStop) riderLane = CentreQueueLaneX(rider);
+                }
                 else continue;
-                if (riderFloor < MinTravelFloor || riderFloor > MaxTravelFloor
-                    || riderFloor == round.Floor && riderStop == round.Stop) continue;
-                float cost = Mathf.Abs(riderFloor - round.Floor)
-                    + Mathf.Abs(StopOffsets[riderStop] - StopOffsets[round.Stop]) / 11f;
+                // Already docked here: skip, unless the rider waits in the other lane.
+                bool dockedHere = riderFloor == round.Floor && riderStop == round.Stop
+                    && (float.IsNaN(riderLane) || AtPickupLane(rider))
+                    && (!moving || Time.time - lastDepartureTime < 1.5f);
+                if (riderFloor < MinTravelFloor || riderFloor > MaxTravelFloor || dockedHere) continue;
+                float targetX = !float.IsNaN(riderLane) ? riderLane
+                    : riderStop == CenterStop ? NearestShaftX(fromX) : StopWorldX(riderStop);
+                float cost = Mathf.Abs(riderFloor - fromFloor) + Mathf.Abs(targetX - fromX) / 11f;
+                // Delivering riders already aboard pays first.
+                if (round.Owns(rider)) cost -= .4f;
                 if (rider.IsVip && !rider.Boarded) cost -= 3f;
                 if (cost >= best) continue;
                 best = cost;
                 floor = riderFloor;
                 stop = riderStop;
+                laneX = riderLane;
             }
             return floor >= 0;
         }

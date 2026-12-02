@@ -36,9 +36,9 @@ namespace CrazyElevator.Managers
         // Left / Right are offsets from the shaft centre (side tracks sit at ±14 and ±25).
         static readonly HazardSpec[] HazardLayout =
         {
-            new HazardSpec(HazardKind.Monster, 3.5f, -7f, 7f, 2.4f),
+            new HazardSpec(HazardKind.Monster, 2.5f, -7f, 7f, 2.4f),
             new HazardSpec(HazardKind.Tornado, 6f, -27f, 27f, 4.5f),
-            new HazardSpec(HazardKind.Monster, 9.5f, -7f, 7f, 2.8f),
+            new HazardSpec(HazardKind.Monster, 8.5f, -7f, 7f, 2.8f),
             new HazardSpec(HazardKind.Tornado, 11f, -27f, 27f, 5f),
             new HazardSpec(HazardKind.Monster, 13.5f, -18f, 2f, 3f),
             new HazardSpec(HazardKind.Tornado, 14f, -27f, 27f, 5.5f),
@@ -95,7 +95,7 @@ namespace CrazyElevator.Managers
         Color hazardFlashColor;
         float WorldHazardSpeedMultiplier => (worldScanTime > 0f ? .18f : worldSyrupTime > 0f ? .42f
             : worldVineTime > 0f ? .72f : 1f)
-            * (forestScoutBoostTime > 0f ? 1.18f : 1f);
+            * (forestScoutBoostTime > 0f ? 1.18f : 1f) * RivalrySpeedMultiplier;
 
         public bool HasBouncer => round != null && round.HasOnboardFeature(PassengerFeature.StrongCollision);
 
@@ -128,6 +128,9 @@ namespace CrazyElevator.Managers
             worldSyrupTime = Mathf.Max(0f, worldSyrupTime - dt);
             worldVineTime = Mathf.Max(0f, worldVineTime - dt);
             forestScoutBoostTime = Mathf.Max(0f, forestScoutBoostTime - dt);
+            TickRivalry(dt);
+            TickRattle(dt);
+            TickPerformance(dt);
             worldForcedRailTime = Mathf.Max(0f, worldForcedRailTime - dt);
             worldImpactVisualTime = Mathf.Max(0f, worldImpactVisualTime - dt);
             hazardFlashTime = Mathf.Max(0f, hazardFlashTime - dt);
@@ -565,7 +568,7 @@ namespace CrazyElevator.Managers
             worldEventPassengerMoveStart = round.Elapsed;
             worldEventPassengerMoved = true;
             ShowActionFeedback("UFO BEAM · F" + ElevatorRound.FloorNumber(worldEventPassengerNewFloor), true);
-            Play(chime);
+            SfxManager.Instance?.PlayUfo();
         }
 
         void AnimateCurrentBubble(string name, float height, float time)
@@ -630,7 +633,7 @@ namespace CrazyElevator.Managers
                 ShowRailHazardImpact(sceneView.forestVineSweep, "Vines", .48f);
                 worldImpactVisualTime = worldVineTime;
                 ShowActionFeedback("CAUGHT BY VINES!", false);
-                Play(buzz);
+                if (!IsNpc) SfxManager.Instance?.PlayVines();
                 return;
             }
 
@@ -766,9 +769,13 @@ namespace CrazyElevator.Managers
                     forestScoutBoostTime = 2.5f;
                     ShowPassengerAbility("FIREFLIES!", exteriorCar.position + Vector3.up * 3f);
                     ShowActionFeedback("FIREFLIES · SPEED UP!", true);
+                    if (!IsNpc) SfxManager.Instance?.PlayFairyShine();
                 }
-                else ShowActionFeedback("DODGED!", true);
-                Play(chime);
+                else
+                {
+                    ShowActionFeedback("DODGED!", true);
+                    Play(chime);
+                }
             }
         }
 
@@ -779,7 +786,7 @@ namespace CrazyElevator.Managers
                 || owner.round == null) return;
             float age = owner.round.Elapsed - owner.worldEventStart;
             if (age >= WorldEventDuration - WorldEventFade) return;
-            Rect view = Match != null ? Match.ViewRect(Seat) : new Rect(0, 0, Screen.width, Screen.height);
+            Rect view = Match != null ? Match.ShaftViewRect(Seat) : new Rect(0, 0, Screen.width, Screen.height);
             bool warning = age < owner.worldEventSweepStart;
             Color accent = warning ? MenuPresentation.Brass : MenuPresentation.Coral;
             float floorY = owner.worldEventFloor * ShaftFloorHeight + .25f;
@@ -820,7 +827,7 @@ namespace CrazyElevator.Managers
         void ApplyWorldEventCameraAccent()
         {
             ElevatorManager owner = WorldOwner;
-            if (!DisplayBuildingView || owner.worldEventId != 1 || owner.worldEventView == null
+            if (UsesShaftOverview || !DisplayBuildingView || owner.worldEventId != 1 || owner.worldEventView == null
                 || !owner.worldEventView.activeSelf || owner.round == null || exteriorCamera == null
                 || Mathf.Abs(CurrentFloor - owner.worldEventFloor) > 3f) return;
             float age = owner.round.Elapsed - owner.worldEventStart;
@@ -894,12 +901,13 @@ namespace CrazyElevator.Managers
         void DrawPassengerAbilityFeedback()
         {
             if (abilityFeedbackTime <= 0f || exteriorCamera == null) return;
-            Vector3 screen = exteriorCamera.WorldToScreenPoint(abilityFeedbackPosition);
+            Camera mapCamera = ShaftProjectionCamera;
+            Vector3 screen = mapCamera.WorldToScreenPoint(abilityFeedbackPosition);
             if (screen.z <= 0f) return;
-            Rect view = Match != null ? Match.ViewRect(Seat) : new Rect(0, 0, Screen.width, Screen.height);
+            Rect view = Match != null ? Match.ShaftViewRect(Seat) : new Rect(0, 0, Screen.width, Screen.height);
             if (abilityFeedback == "STUN!" && abilityFeedbackTime > 1f)
             {
-                Vector3 source = exteriorCamera.WorldToScreenPoint(abilityFeedbackOrigin);
+                Vector3 source = mapCamera.WorldToScreenPoint(abilityFeedbackOrigin);
                 if (source.z > 0f)
                 {
                     Vector2 from = new Vector2(source.x, Screen.height - source.y);

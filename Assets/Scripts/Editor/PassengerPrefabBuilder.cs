@@ -10,7 +10,7 @@ namespace CrazyElevator.EditorTools
     // Rebuilds passenger wrappers around the art-team models. Passenger types
     // without a finished model still use the procedural fallback art below.
     // Gameplay instantiates only the saved prefabs; no geometry is generated at runtime.
-    public static class PassengerPrefabBuilder
+    public static partial class PassengerPrefabBuilder
     {
         const string ArtistModelFolder = "Assets/Art/Passengers/Models";
         const string ResourcePrefabFolder = "Assets/Prefabs/Resources";

@@ -37,26 +37,27 @@ namespace CrazyElevator.Managers
         const float ShaftAlignReach = 1.35f;
         // Floor rails span the whole building, both wings included.
         public const float GroundTrackSpan = 22f;
-        const float SoloShaftOffset = 2.5f;
+        const float SoloShaftOffset = 3.4f;
         const float TeleportCooldownSeconds = .6f;
 
         // Side track columns (offset from the shaft centre) and where their first
-        // segment starts. Each segment is SideTrackLength floors, then a gap.
+        // segment starts. Shorter gaps keep each compact world full of route choices.
         const int SideTrackLength = 3;
-        const int SideTrackPeriod = 5;
+        const int SideTrackPeriod = 4;
         static readonly float[] SideTrackOffsets = { -19f, -10f, 10f, 19f };
         static readonly int[] SideTrackStarts = { 0, 2, 1, 3 };
         public static readonly SideTrack[] SideTracks = BuildSideTracks();
 
-        // Gates sit on floor rails between the side columns. Target floors never
-        // have a gate at the same x, so a warp cannot chain into another warp.
+        // Put gates beyond the final stops so a rider can be reached without
+        // accidentally warping. Each world has an up and a down shortcut.
+        const float WarpRailOffset = GroundTrackSpan - .8f;
         public static readonly TeleportGate[] TeleportGates =
         {
-            Gate(-16f, 1, 4), Gate(6f, 3, 0),
-            Gate(-16f, 7, 10), Gate(6f, 9, 6),
-            Gate(16f, 13, 16), Gate(-6f, 15, 12),
-            Gate(6f, 19, 22), Gate(16f, 21, 18),
-            Gate(-16f, 25, 28), Gate(6f, 27, 24)
+            Gate(-WarpRailOffset, 1, 3), Gate(WarpRailOffset, 3, 0),
+            Gate(-WarpRailOffset, 7, 9), Gate(WarpRailOffset, 9, 6),
+            Gate(WarpRailOffset, 13, 15), Gate(-WarpRailOffset, 15, 12),
+            Gate(-WarpRailOffset, 19, 21), Gate(WarpRailOffset, 21, 18),
+            Gate(-WarpRailOffset, 25, 27), Gate(WarpRailOffset, 27, 24)
         };
 
         Transform crazyRouteMap;
@@ -72,7 +73,10 @@ namespace CrazyElevator.Managers
         int railDirection = 1;
         // The next turn the player asked for: onto a rail (A/D) or a track (W/S).
         int pendingRailDirection, pendingTrackDirection;
-        int lastRouteHorizontal;
+        int lastRouteHorizontal, lastRouteVertical;
+        // Which axis the player pressed most recently. With a diagonal held
+        // (e.g. W+A) only that axis queues turns, so the car stops zig-zagging.
+        bool routeHorizontalPrimary;
         bool laneSwitchHeld;
         // The rail / track just left can't be re-caught, so a held diagonal climbs like stairs.
         int railCatchBlockFloor = -1;
@@ -80,6 +84,9 @@ namespace CrazyElevator.Managers
         float routeSteer;
         bool railBoost;
         float teleportCooldown;
+        const float WarpFxSeconds = .65f;
+        float warpFxStarted = float.NegativeInfinity;
+        Vector3 warpFxEntrance, warpFxExit;
         float cameraFollowBlend;
         Vector2 cameraFraming;
         Vector2 cameraFramingVelocity;
@@ -94,6 +101,8 @@ namespace CrazyElevator.Managers
         const float StopCameraHeight = 12f;
         const float StopCameraDepth = -40f;
         const float StopCameraFieldOfView = 68f;
+        bool UsesShaftOverview => round != null && round.ActiveDimension >= 0
+            && (!MenuManager.TutorialActive || Match != null && Match.SharedShaftView);
 
         static Bounds ShaftCameraBounds
         {
@@ -126,13 +135,32 @@ namespace CrazyElevator.Managers
 
         public static bool SideTrackEnabledInRound(int trackIndex, int roundNumber)
         {
-            if (trackIndex < 0 || trackIndex >= SideTracks.Length) return false;
-            if (roundNumber == 2)
-                return Mathf.Abs(SideTracks[trackIndex].X - ElevatorMatchType.ShaftCenterX) <= 10.01f;
-            return roundNumber == 3;
+            return trackIndex >= 0 && trackIndex < SideTracks.Length && roundNumber >= 1;
         }
 
-        public static bool TeleportersEnabledInRound(int roundNumber) => roundNumber == 3;
+        static float SideTrackCurveOffset(int dimension, int trackIndex, float floor)
+        {
+            if (dimension <= 0) return 0f;
+
+            // The wave passes through every landing, keeping the floor stops
+            // aligned while giving each world a different route shape.
+            float phase = Mathf.PI * floor;
+            float wave = Mathf.Sin(phase);
+            float shape = dimension switch
+            {
+                1 => wave, // Candy: broad, alternating taffy bends.
+                2 => .72f * wave + .28f * Mathf.Sin(phase * 3f), // Water: a faster current ripple.
+                3 => .76f * wave + .24f * Mathf.Sin(phase * 2f), // Forest: loose vine-like sweeps.
+                _ => .68f * wave + .32f * Mathf.Sin(phase * 3f) // Space: tighter orbital arcs.
+            };
+            float direction = trackIndex % 2 == 0 ? 1f : -1f;
+            return direction * shape * 1.8f;
+        }
+
+        float SideTrackXAt(int trackIndex, SideTrack track, float floor)
+            => track.X + SideTrackCurveOffset(round != null ? round.ActiveDimension : 0, trackIndex, floor);
+
+        public static bool TeleportersEnabledInRound(int roundNumber) => roundNumber >= 1;
 
         public float RouteLateralX => routeLateralReady ? routeLateralX : DefaultRouteLateralX;
         float DefaultRouteLateralX => Match != null
@@ -159,10 +187,11 @@ namespace CrazyElevator.Managers
         public bool TryGetTutorialShaftScreenPosition(out Vector3 screen)
         {
             screen = default;
-            if (exteriorCamera == null || !exteriorCamera.enabled || exteriorCar == null
+            Camera camera = ShaftCamera;
+            if (camera == null || !camera.enabled || exteriorCar == null
                 || exteriorCar.parent == null) return false;
             Vector3 local = CrazyTravelLocalPosition(NearestShaftX(RouteLateralX), travelFloor);
-            screen = exteriorCamera.WorldToScreenPoint(exteriorCar.parent.TransformPoint(local));
+            screen = camera.WorldToScreenPoint(exteriorCar.parent.TransformPoint(local));
             return screen.z > 0f;
         }
 
@@ -192,6 +221,7 @@ namespace CrazyElevator.Managers
             railVelocity = 0f;
             ClearRouteTurns();
             teleportCooldown = 0f;
+            warpFxStarted = float.NegativeInfinity;
         }
 
         void ClearRouteTurns()
@@ -213,9 +243,10 @@ namespace CrazyElevator.Managers
             {
                 if (!SideTrackEnabledInRound(i, roundNumber)) continue;
                 SideTrack track = SideTracks[i];
-                if (Mathf.Abs(x - track.X) > ShaftAlignReach) continue;
+                float curvedX = SideTrackXAt(i, track, floor);
+                if (Mathf.Abs(x - curvedX) > ShaftAlignReach) continue;
                 if (floor < track.Bottom - .02f || floor > track.Top + .02f) continue;
-                trackX = track.X;
+                trackX = curvedX;
                 bottom = Mathf.Max(track.Bottom, MinTravelFloor);
                 top = Mathf.Min(track.Top, MaxTravelFloor);
                 return bottom <= top && floor >= bottom - .02f && floor <= top + .02f;
@@ -228,9 +259,12 @@ namespace CrazyElevator.Managers
         int TowardCentre => routeLateralX < ElevatorMatchType.ShaftCenterX ? 1 : -1;
         float RouteSpeed => railRiding ? Mathf.Abs(railVelocity) : Mathf.Abs(travelVelocity);
 
-        // The cross axis wins, so the car never has to stop to turn. Holding or tapping
-        // W/S on a rail takes the next track; A/D on a track takes the next floor rail.
-        // A tap stays queued after release.
+        // The last key pressed decides where the car goes. Holding or tapping W/S on a
+        // rail takes the next track; A/D on a track takes the next floor rail. With a
+        // diagonal held, only the more recently pressed axis queues a turn, so holding
+        // W then A rides left along the rail instead of climbing like stairs. Releasing
+        // the newer key hands control back to the one still held. A tap stays queued
+        // after release, and pressing the other axis cancels it.
         void ReadRouteInput(float horizontal, float vertical, bool boost)
         {
             if (strongCollisionRecoil && collisionRecoilTimer > 0f) return;
@@ -238,20 +272,55 @@ namespace CrazyElevator.Managers
             railBoost = boost;
             int h = AxisSign(horizontal), v = AxisSign(vertical);
             bool horizontalPressed = h != 0 && h != lastRouteHorizontal;
+            bool verticalPressed = v != 0 && v != lastRouteVertical;
             lastRouteHorizontal = h;
+            lastRouteVertical = v;
+            if (horizontalPressed) routeHorizontalPrimary = true;
+            else if (verticalPressed) routeHorizontalPrimary = false;
+            // A fresh press is a deliberate turn: let it catch the rail/track just
+            // left (the catch blocks only stop held diagonals from zig-zagging).
+            if (horizontalPressed) railCatchBlockFloor = -1;
+            if (verticalPressed) trackCatchBlockX = float.NaN;
+            if (h == 0 && v != 0) routeHorizontalPrimary = false;
+            else if (v == 0 && h != 0) routeHorizontalPrimary = true;
+            bool wantsRail = h != 0 && routeHorizontalPrimary;
+            bool wantsTrack = v != 0 && !routeHorizontalPrimary;
             if (h == 0) laneSwitchHeld = false;
+            // Holding A/D between the centre shafts first changes lane; keep holding
+            // and the car carries on onto the floor rail instead of stalling.
+            else if (laneSwitchHeld && Match != null && !Match.LaneSwitching(this)) laneSwitchHeld = false;
             if (railRiding)
             {
                 if (worldForcedRailTime > 0f) return;
-                if (v != 0) pendingTrackDirection = v;
+                if (horizontalPressed && !verticalPressed) pendingTrackDirection = 0;
+                if (wantsTrack) pendingTrackDirection = v;
                 return;
             }
+            if (verticalPressed && !horizontalPressed) pendingRailDirection = 0;
+            if (!wantsRail) return;
             // The practice lesson demonstrates entering a floor rail; a lane
             // change on the first press would hide that action from the learner.
             bool sidewaysPractice = MenuManager.TutorialSidewaysPractice(this);
             if (horizontalPressed && !sidewaysPractice)
                 laneSwitchHeld = TrySwitchDuelLane(h);
             if (h != 0 && (!laneSwitchHeld || sidewaysPractice)) pendingRailDirection = h;
+        }
+
+        // Where a queued sideways turn will happen: the next floor in the travel
+        // direction, or the nearest floor when stopped. Drawn as a guide arrow.
+        internal bool TryGetTurnPreview(out Vector3 world, out int direction)
+        {
+            world = default;
+            direction = pendingRailDirection;
+            if (IsNpc || direction == 0 || railRiding || phase != Phase.Moving || exteriorCar == null
+                || exteriorCar.parent == null) return false;
+            int floor = Mathf.Abs(travelVelocity) > .05f
+                ? (travelVelocity > 0f ? Mathf.CeilToInt(travelFloor - .02f) : Mathf.FloorToInt(travelFloor + .02f))
+                : Mathf.RoundToInt(travelFloor);
+            floor = Mathf.Clamp(floor, MinTravelFloor, MaxTravelFloor);
+            world = exteriorCar.parent.TransformPoint(new Vector3(RouteLateralX + direction * 4.5f,
+                floor * ShaftFloorHeight + 1.2f, -2.4f));
+            return true;
         }
 
         // In 1v1, A/D between the centre shafts still changes lane first.
@@ -290,6 +359,7 @@ namespace CrazyElevator.Managers
             boostHeld = false;
             ClearRouteTurns();
             trackCatchBlockX = routeLateralX;
+            PlayTrackTurn();
         }
 
         void LeaveRailOntoTrack()
@@ -303,9 +373,10 @@ namespace CrazyElevator.Managers
             railVelocity = 0f;
             ClearRouteTurns();
             railCatchBlockFloor = railFloor;
+            PlayTrackTurn();
         }
 
-        // Same cruise / boost / instant-reverse rules as vertical travel (AdvanceTravelStep).
+        // Floor rails use the same cruise, boost, and release-to-brake rules as vertical travel.
         void SteerRail(float dt)
         {
             if (worldForcedRailTime > 0f) return;
@@ -313,14 +384,54 @@ namespace CrazyElevator.Managers
             railVelocity = Mathf.Clamp(railVelocity, -SpeedLimit, SpeedLimit);
             int steer = AxisSign(routeSteer);
             if (steer != 0 && steer != railDirection)
-            {
-                if (railVelocity * steer <= 0f) railVelocity = steer * CruiseSpeed;
                 railDirection = steer;
-            }
             if (railBoost && steer != 0)
-                railVelocity = Mathf.Clamp(railVelocity + steer * CurrentAcceleration * dt, -SpeedLimit, SpeedLimit);
-            else railVelocity = EaseTowardCruise(railVelocity, railDirection, dt);
+                railVelocity = ApplyBoost(railVelocity, steer, dt);
+            else if (steer != 0) railVelocity = EaseTowardCruise(railVelocity, steer, dt);
+            else if (!IsNpc && pendingTrackDirection != 0 && TryGetGlideToTrack(out int glide))
+            {
+                // W/S held on a rail: glide on to the next track instead of braking short of it.
+                railDirection = glide;
+                railVelocity = EaseTowardCruise(railVelocity, glide, dt);
+            }
+            else railVelocity = EaseTowardStop(railVelocity, dt);
         }
+
+        // Direction to the nearest track that continues the queued way from this rail.
+        // Keeps the current direction while moving; picks the closer track from a stop.
+        bool TryGetGlideToTrack(out int direction)
+        {
+            int found = 0;
+            float best = float.PositiveInfinity;
+            int roundNumber = GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1;
+            void Consider(float x, int bottom, int top)
+            {
+                bottom = Mathf.Max(bottom, MinTravelFloor);
+                top = Mathf.Min(top, MaxTravelFloor);
+                if (railFloor < bottom || railFloor > top) return;
+                if (pendingTrackDirection > 0 ? railFloor >= top : railFloor <= bottom) return;
+                if (Mathf.Abs(x - trackCatchBlockX) <= ShaftAlignReach) return;
+                float offset = x - routeLateralX;
+                int side = offset >= 0f ? 1 : -1;
+                // While moving, only tracks ahead count, so the car never reverses on its own.
+                if (Mathf.Abs(railVelocity) > .05f && side != (railVelocity > 0f ? 1 : -1)) return;
+                if (Mathf.Abs(offset) >= best) return;
+                best = Mathf.Abs(offset);
+                found = side;
+            }
+            Consider(LeftShaftX, MinTravelFloor, MaxTravelFloor);
+            Consider(RightShaftX, MinTravelFloor, MaxTravelFloor);
+            for (int i = 0; i < SideTracks.Length; i++)
+                if (SideTrackEnabledInRound(i, roundNumber))
+                    Consider(SideTrackXAt(i, SideTracks[i], railFloor), SideTracks[i].Bottom, SideTracks[i].Top);
+            direction = found;
+            return found != 0;
+        }
+
+        // A Goblin aboard dashes along floor rails.
+        const float GoblinRailDash = 1.8f;
+        float RailDashMultiplier => round != null && round.HasOnboardFeature(PassengerFeature.ForestShortcut)
+            ? GoblinRailDash : 1f;
 
         void AdvanceRailStep(float dt)
         {
@@ -329,7 +440,7 @@ namespace CrazyElevator.Managers
             float before = routeLateralX;
             // Vines hold the car briefly, then release it into the shove.
             float vineRelease = worldVineTime > 0f ? Mathf.SmoothStep(.18f, .75f, 1.5f - worldVineTime) : 1f;
-            routeLateralX += railVelocity * ShaftFloorHeight * vineRelease * dt;
+            routeLateralX += railVelocity * ShaftFloorHeight * vineRelease * RailDashMultiplier * dt;
             bool tutorialReturn = MenuManager.TutorialHoldsAtShaft(this)
                 || MenuManager.TryGetTutorialStopFloor(this, out _);
             if (tutorialReturn && HoldAtTutorialShaft(before)) return;
@@ -339,8 +450,8 @@ namespace CrazyElevator.Managers
                 railVelocity = 0f;
                 notice = "End of the rail. Steer back, or use " + GameplayVerticalKeys + " to take a track.";
             }
-            CheckTeleportGates(before, routeLateralX);
-            if (!tutorialReturn && pendingTrackDirection != 0 && !(strongCollisionRecoil && collisionRecoilTimer > 0f))
+            bool warped = CheckTeleportGates(before, routeLateralX);
+            if (!warped && !tutorialReturn && pendingTrackDirection != 0 && !(strongCollisionRecoil && collisionRecoilTimer > 0f))
                 TryTurnOntoTrack(before, routeLateralX);
             Match?.SyncTrackFromLateral(this, routeLateralX);
         }
@@ -368,7 +479,7 @@ namespace CrazyElevator.Managers
             {
                 if (!SideTrackEnabledInRound(i, roundNumber)) continue;
                 SideTrack track = SideTracks[i];
-                found = found || TrackCatches(fromX, toX, track.X, track.Bottom, track.Top);
+                found = found || TrackCatches(fromX, toX, SideTrackXAt(i, track, railFloor), track.Bottom, track.Top);
             }
             if (found) LeaveRailOntoTrack();
         }
@@ -442,31 +553,55 @@ namespace CrazyElevator.Managers
         }
 
         bool TeleportGateOpen(TeleportGate gate) =>
-            TeleportersEnabledInRound(GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1)
+            !MenuManager.TutorialActive
+            && TeleportersEnabledInRound(GameManager.Instance != null ? GameManager.Instance.RoundNumber : 1)
             && gate.Floor >= MinTravelFloor && gate.Floor <= MaxTravelFloor
             && gate.Target >= MinTravelFloor && gate.Target <= MaxTravelFloor;
 
-        void CheckTeleportGates(float fromX, float toX)
+        bool CheckTeleportGates(float fromX, float toX)
         {
-            if (teleportCooldown > 0f || Mathf.Approximately(fromX, toX)) return;
+            if (teleportCooldown > 0f || Mathf.Approximately(fromX, toX)) return false;
             foreach (TeleportGate gate in TeleportGates)
             {
                 if (gate.Floor != railFloor || !TeleportGateOpen(gate)) continue;
-                bool crossed = fromX < gate.X ? toX >= gate.X : toX <= gate.X;
-                if (!crossed) continue;
+                if (gate.X < Mathf.Min(fromX, toX) || gate.X > Mathf.Max(fromX, toX)) continue;
                 ApplyTeleportGate(gate);
-                return;
+                return true;
             }
+            return false;
         }
 
         void ApplyTeleportGate(TeleportGate gate)
         {
+            float speed = Mathf.Max(CruiseSpeed, Mathf.Abs(railVelocity));
+            // Send the car back toward the playable rail on arrival. Its next
+            // steering input can still reverse it or queue a vertical turn.
+            railDirection = gate.X < ElevatorMatchType.ShaftCenterX ? 1 : -1;
+            railVelocity = railDirection * speed;
+            routeLateralX = gate.X;
             railFloor = gate.Target;
             travelFloor = gate.Target;
+            trackCatchBlockX = float.NaN;
             teleportCooldown = TeleportCooldownSeconds;
             routeBoostPulse = 1f;
-            notice = "TELEPORT! Warped to floor " + ElevatorRound.FloorNumber(gate.Target) + ".";
-            Play(chime, 1.05f);
+            if (exteriorCar != null)
+            {
+                Transform world = exteriorCar.parent;
+                warpFxEntrance = world.TransformPoint(CrazyTravelLocalPosition(gate.X, gate.Floor));
+                warpFxExit = world.TransformPoint(CrazyTravelLocalPosition(gate.X, gate.Target));
+                warpFxStarted = Time.time;
+            }
+            ElevatorManager cameraOwner = Match != null && Match.SharedShaftView ? Match.player : this;
+            cameraOwner.KickShaftCamera(Vector2.up * Mathf.Sign(gate.Target - gate.Floor));
+            if (!IsNpc || Match != null && Match.SharedShaftView)
+                SfxManager.Instance?.PlayWarp();
+            notice = "Warped to floor " + ElevatorRound.FloorNumber(gate.Target) + ".";
+        }
+
+        void PlayTrackTurn()
+        {
+            if (!IsNpc && phase == Phase.Moving && worldForcedRailTime <= 0f)
+                SfxManager.Instance?.PlayTrackTurn();
         }
 
         float NearestShaftX(float x)
@@ -485,11 +620,19 @@ namespace CrazyElevator.Managers
         {
             cameraImpactDirection = direction.normalized;
             cameraImpactTime = .26f;
+            PunchShaftZoom(1f);
         }
 
         void UpdateCrazyTravelCamera(Vector3 carLocal, float dt)
         {
             Transform world = exteriorCar.parent;
+            if (UsesShaftOverview)
+            {
+                FrameWholeShaft(world, dt);
+                routeBoostPulse = Mathf.MoveTowards(routeBoostPulse, 0f, dt * 1.55f);
+                UpdateSpeedFx(dt);
+                return;
+            }
             // Follow the car across the building on rails and side tracks;
             // stay framed on the centre shafts otherwise.
             bool followCar = railRiding || !OnMainShaft(carLocal.x);
@@ -561,6 +704,70 @@ namespace CrazyElevator.Managers
             exteriorCamera.fieldOfView = Mathf.Lerp(travelFieldOfView, StopCameraFieldOfView, stopViewBlend);
         }
 
+        void FrameWholeShaft(Transform world, float dt)
+        {
+            const float fov = 52f;
+            const float pitch = 4f;
+            const float fullHalfWidth = GroundTrackSpan + 3.5f;
+            const float halfDepth = 2.5f;
+            float bottom = MinTravelFloor * ShaftFloorHeight - .8f;
+            float top = MaxTravelFloor * ShaftFloorHeight + 3.8f;
+            float fullHalfHeight = (top - bottom) * .5f;
+            float tanVertical = Mathf.Tan(fov * .5f * Mathf.Deg2Rad);
+            float tanHorizontal = tanVertical * Mathf.Max(.1f, exteriorCamera.aspect);
+
+            float viewHeight = Mathf.Max(1f, exteriorCamera.pixelHeight);
+            float hudBottom = Match != null && Match.SharedShaftView
+                ? Match.SharedShaftHudBottom : viewHeight * .12f;
+            float safeTop = Mathf.Clamp(hudBottom / viewHeight + .022f, .115f, .28f);
+            const float safeBottom = .041f;
+            // Width-to-height ratio of the usable area under the HUD. The action
+            // zoom frames the cars (see ElevatorManager.Juice.cs); between rounds
+            // and when the cars are far apart it widens to the whole shaft.
+            float usableAspect = .94f * tanHorizontal
+                / Mathf.Max(.05f, (1f - safeTop - safeBottom) * tanVertical);
+            UpdateShaftActionZoom(world, dt,
+                new Vector2(ElevatorMatchType.ShaftCenterX, (top + bottom) * .5f),
+                fullHalfHeight, fullHalfWidth, usableAspect,
+                out Vector2 frameCentre, out float halfHeight);
+            float halfWidth = halfHeight * usableAspect * .999f;
+            float upperSlope = (1f - 2f * safeTop) * tanVertical;
+            float lowerSlope = (2f * safeBottom - 1f) * tanVertical;
+            Quaternion angle = Quaternion.Euler(pitch, 0f, 0f);
+            Quaternion toCamera = Quaternion.Inverse(angle);
+            float upper = float.NegativeInfinity, lower = float.PositiveInfinity;
+            float nearest = float.PositiveInfinity;
+            // Fit the projected corners to the usable viewport below the HUD.
+            // Using each corner's own depth keeps the framing as tight as possible.
+            for (int y = -1; y <= 1; y += 2)
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    Vector3 corner = toCamera * new Vector3(0f, halfHeight * y, halfDepth * z);
+                    upper = Mathf.Max(upper, corner.y - corner.z * upperSlope);
+                    lower = Mathf.Min(lower, corner.y - corner.z * lowerSlope);
+                    nearest = Mathf.Min(nearest, corner.z);
+                }
+            float distance = Mathf.Max((upper - lower) / (upperSlope - lowerSlope),
+                halfWidth / (.94f * tanHorizontal) - nearest);
+            float rise = .5f * (upper + lower - (upperSlope + lowerSlope) * distance);
+            Vector3 focus = new Vector3(frameCentre.x, frameCentre.y, 0f);
+            Vector3 position = focus - angle * Vector3.forward * distance
+                + angle * Vector3.up * rise;
+            if (cameraImpactTime > 0f)
+            {
+                float remaining = cameraImpactTime / .26f;
+                float kick = Mathf.Sin((1f - remaining) * Mathf.PI * 2f) * remaining;
+                position += (Vector3)(cameraImpactDirection * (.7f * kick));
+                cameraImpactTime = Mathf.Max(0f, cameraImpactTime - dt);
+            }
+            exteriorCamera.orthographic = false;
+            exteriorCamera.fieldOfView = fov;
+            exteriorCamera.farClipPlane = Mathf.Max(exteriorCamera.farClipPlane, distance + 80f);
+            exteriorCamera.transform.SetPositionAndRotation(world.TransformPoint(position), world.rotation * angle);
+            if (WorldOwner == this || WorldOwner.exteriorCamera == null || !WorldOwner.exteriorCamera.enabled)
+                WorldOwner.FitAuthoredBackdrop(world, exteriorCamera);
+        }
+
         Vector2 FrameShaftAction(Vector2 car, float dt)
         {
             // Follow momentum for less than half a second and keep the car in the foreground.
@@ -605,15 +812,51 @@ namespace CrazyElevator.Managers
 
         static float Hash01(int n) => Mathf.Repeat(Mathf.Sin(n * 12.9898f) * 43758.5453f, 1f);
 
+        internal void DrawWarpFeedback(Camera camera, Rect view)
+        {
+            if (Event.current.type != EventType.Repaint || camera == null) return;
+            float progress = (Time.time - warpFxStarted) / WarpFxSeconds;
+            if (progress < 0f || progress >= 1f) return;
+            float scale = MenuPresentation.GameplayHudScale(view.width, view.height);
+            Color accent = TrackSecondaryColour(round.ActiveDimension);
+            GUI.BeginGroup(view);
+            DrawWarpBurst(camera, view, warpFxEntrance, accent, progress, scale);
+            DrawWarpBurst(camera, view, warpFxExit, TrackPrimaryColour(round.ActiveDimension), progress, scale);
+            GUI.EndGroup();
+        }
+
+        static void DrawWarpBurst(Camera camera, Rect view, Vector3 worldPoint, Color accent, float progress, float scale)
+        {
+            Vector3 projected = camera.WorldToScreenPoint(worldPoint);
+            if (projected.z <= 0f) return;
+            Vector2 centre = new Vector2(projected.x, Screen.height - projected.y) - view.position;
+            float radius = Mathf.Lerp(14f, 52f, Mathf.Sqrt(progress)) * scale;
+            Vector2 size = Vector2.one * (radius * 2f);
+            accent.a = (1f - progress) * .9f;
+            GUI.DrawTexture(new Rect(centre - size * .5f, size), Texture2D.whiteTexture,
+                ScaleMode.StretchToFill, true, 0f, MenuPresentation.DisplayColor(accent), 3f * scale, radius);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = (i + progress * 1.2f) * Mathf.PI / 4f;
+                Vector2 spark = centre + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (radius * 1.2f);
+                float diameter = (5f - 2f * progress) * scale;
+                MenuPresentation.Paint(new Rect(spark - Vector2.one * diameter * .5f,
+                    Vector2.one * diameter), accent);
+            }
+        }
+
         void DrawSpeedLines()
         {
             if (phase != Phase.Moving || speedFx <= .02f) return;
-            Rect view = Match != null ? Match.ViewRect(Seat) : new Rect(0f, 0f, Screen.width, Screen.height);
+            Rect view = Match != null ? Match.ShaftViewRect(Seat) : new Rect(0f, 0f, Screen.width, Screen.height);
             float size = Mathf.Max(1f, view.height / 900f);
             bool sideways = railRiding;
             int direction = sideways ? (railVelocity >= 0f ? 1 : -1) : (travelVelocity >= 0f ? 1 : -1);
-            DrawSpeedEdgeTint(view, sideways);
-            DrawSpeedStreaks(view, size, sideways, direction);
+            if (Match == null || !Match.SharedShaftView)
+            {
+                DrawSpeedEdgeTint(view, sideways);
+                DrawSpeedStreaks(view, size, sideways, direction);
+            }
             DrawCarTrail(view, size, sideways, direction);
         }
 
@@ -672,13 +915,16 @@ namespace CrazyElevator.Managers
         void DrawCarTrail(Rect view, float size, bool sideways, int direction)
         {
             if (!TryGetCarScreenRect(out Rect car)) return;
-            float length = Mathf.Lerp(30f, 150f, speedFx) * size;
+            bool shared = Match != null && Match.SharedShaftView;
+            float length = Mathf.Lerp(24f, shared ? 77f : 150f, speedFx) * size;
+            Color accent = shared ? (Seat == 0 ? MenuPresentation.Coral : MenuPresentation.Teal) : Gold;
             for (int i = 0; i < 4; i++)
             {
                 float across = (i + .5f) / 4f;
                 float flicker = Mathf.Lerp(.65f, 1f, Hash01(i * 5 + Mathf.FloorToInt(Time.unscaledTime * 18f)));
                 float trail = length * flicker;
-                Color streak = new Color(Gold.r, Gold.g, Gold.b, .55f * speedFx);
+                Color streak = Color.Lerp(accent, MenuPresentation.Paper, across * .45f);
+                streak.a = .65f * speedFx;
                 Rect line = sideways
                     ? new Rect(direction > 0 ? car.x - trail : car.xMax, car.y + across * car.height, trail, 4f * size)
                     : new Rect(car.x + across * car.width, direction > 0 ? car.yMax : car.y - trail, 4f * size, trail);
@@ -701,8 +947,9 @@ namespace CrazyElevator.Managers
                 else bounds.Encapsulate(part.bounds);
             }
             if (!any) return false;
-            Vector3 low = exteriorCamera.WorldToScreenPoint(bounds.min);
-            Vector3 high = exteriorCamera.WorldToScreenPoint(bounds.max);
+            Camera mapCamera = ShaftProjectionCamera;
+            Vector3 low = mapCamera.WorldToScreenPoint(bounds.min);
+            Vector3 high = mapCamera.WorldToScreenPoint(bounds.max);
             if (low.z <= 0f || high.z <= 0f) return false;
             rect = Rect.MinMaxRect(Mathf.Min(low.x, high.x), Screen.height - Mathf.Max(low.y, high.y),
                 Mathf.Max(low.x, high.x), Screen.height - Mathf.Min(low.y, high.y));
@@ -719,7 +966,7 @@ namespace CrazyElevator.Managers
 
         void EnsureCrazyRouteMap()
         {
-            if (exteriorCar == null || exteriorCar.parent == null) return;
+            if (WorldOwner != this || exteriorCar == null || exteriorCar.parent == null) return;
             Transform world = exteriorCar.parent;
             if (crazyRouteMap == null)
             {
@@ -741,22 +988,26 @@ namespace CrazyElevator.Managers
             RefreshTeleportGateViews(world);
         }
 
-        // Teleporters unlock in round three, and both ends must stay in the active world.
+        // Both ends of an active gate must stay within the current world.
         void RefreshTeleportGateViews(Transform world)
         {
             if (teleportGateViews == null)
             {
-                teleportGateViews = new Transform[TeleportGates.Length];
                 Transform root = world.Find(TeleportGateRootName);
-                if (root != null)
-                    for (int i = 0; i < TeleportGates.Length; i++)
-                    {
-                        teleportGateViews[i] = root.Find(TeleportGateName(i));
-                        Transform destinationLabel = teleportGateViews[i] != null
-                            ? teleportGateViews[i].Find("Destination") : null;
-                        TextMesh label = destinationLabel != null ? destinationLabel.GetComponent<TextMesh>() : null;
-                        if (label != null) label.text = ElevatorRound.FloorNumber(TeleportGates[i].Target).ToString();
-                    }
+                if (root == null) return;
+                teleportGateViews = new Transform[TeleportGates.Length];
+                for (int i = 0; i < TeleportGates.Length; i++)
+                {
+                    Transform view = root.Find(TeleportGateName(i));
+                    if (view == null) continue;
+                    TeleportGate gate = TeleportGates[i];
+                    teleportGateViews[i] = view;
+                    view.localPosition = CrazyTravelLocalPosition(gate.X, gate.Floor);
+                    TextMesh destination = view.Find("Destination")?.GetComponent<TextMesh>();
+                    if (destination != null) destination.text = "F" + ElevatorRound.FloorNumber(gate.Target);
+                    TextMesh label = view.Find("Label")?.GetComponent<TextMesh>();
+                    if (label != null) label.text = "WARP";
+                }
             }
             for (int i = 0; i < teleportGateViews.Length; i++)
             {
@@ -772,9 +1023,9 @@ namespace CrazyElevator.Managers
         void CreateCrazyRouteLines()
         {
             CreateRouteLine("Playable route left", LeftShaftX, round.MinFloor,
-                round.MaxFloor, new Color32(75, 226, 202, 255));
+                round.MaxFloor, new Color32(200, 214, 229, 255));
             CreateRouteLine("Playable route right", RightShaftX, round.MinFloor,
-                round.MaxFloor, new Color32(255, 124, 104, 255));
+                round.MaxFloor, new Color32(200, 214, 229, 255));
         }
 
         void CreateRouteLine(string name, float x, float startFloor, float endFloor, Color colour)
@@ -790,12 +1041,12 @@ namespace CrazyElevator.Managers
             if (line == null) line = route.gameObject.AddComponent<LineRenderer>();
             line.useWorldSpace = false;
             line.positionCount = 2;
-            line.startWidth = line.endWidth = .11f;
+            line.startWidth = line.endWidth = .27f;
             line.numCornerVertices = 3;
             line.numCapVertices = 2;
             line.sharedMaterial = Mat(colour);
-            line.SetPosition(0, CrazyTravelLocalPosition(x, startFloor));
-            line.SetPosition(1, CrazyTravelLocalPosition(x, endFloor));
+            line.SetPosition(0, new Vector3(x, startFloor * ShaftFloorHeight - .05f, -2.06f));
+            line.SetPosition(1, new Vector3(x, endFloor * ShaftFloorHeight - .05f, -2.06f));
         }
     }
 }

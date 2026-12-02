@@ -38,6 +38,7 @@ namespace CrazyElevator.Managers
             dimensionRevealActive = true;
             MarkDimensionPassengersIntroduced(index);
             // One camera pair serves the shared preview in a local duel.
+            if (Match == null) SfxManager.Instance?.PlayWorldSelected();
             if (Match == null || Seat == 0)
             {
                 PrepareDimensionPreview(DimensionWorld(index));
@@ -323,7 +324,10 @@ namespace CrazyElevator.Managers
             if (string.IsNullOrEmpty(kind)) return null;
             foreach (PassengerView passenger in sceneView.passengers)
                 if (passenger != null && passenger.ResolvedKind == kind) return passenger.gameObject;
-            return Resources.Load<GameObject>("Passenger-" + kind);
+            GameObject resource = Resources.Load<GameObject>("Passenger-" + kind);
+            if (resource != null) return resource;
+            string fallback = RivalArtFallback(kind);
+            return fallback != kind ? FindPassengerTemplate(fallback) : null;
         }
 
         void EnsureDimensionLineup()
@@ -463,6 +467,7 @@ namespace CrazyElevator.Managers
             };
             GameTypography.Apply(description);
             description.normal.textColor = MenuPresentation.DisplayColor(ink);
+            GUI.Label(new Rect(64f, 499f, 386f, 36f), "DRIVE THROUGH A GATE TO WARP", description);
             heading.fontSize = 26;
             heading.alignment = TextAnchor.MiddleLeft;
             description.fontSize = 20;
@@ -473,8 +478,7 @@ namespace CrazyElevator.Managers
             for (int i = 0; i < hazardCount; i++)
             {
                 Rect ticket = new Rect(496f, ticketsTop + i * (ticketHeight + 16f), 662f, ticketHeight);
-                MenuPresentation.Plaque(ticket, paper, accentEdge, 8f);
-                MenuPresentation.Paint(new Rect(ticket.x, ticket.y, 8f, ticket.height), accent);
+                MenuPresentation.Card(ticket, accent, false, 8f);
 
                 float previewWidth = hazardCount < 3 ? 317f : 233f;
                 float previewHeight = previewWidth * 9f / 16f;
@@ -527,28 +531,28 @@ namespace CrazyElevator.Managers
             Color edge = Color.Lerp(accent, MenuPresentation.Ink, .48f);
             Color paper = MenuPresentation.Paper;
             Color ink = MenuPresentation.Ink;
-            Rect header = new Rect(70f, 34f, 1060f, 78f);
-            MenuPresentation.Plaque(header, paper, edge, 8f);
-            MenuPresentation.Plaque(new Rect(88f, 51f, 128f, 44f), accent, edge, 4f);
+            // A centred round card (title-button style) and a plain subtitle.
+            Rect roundCard = new Rect(470f, 22f, 260f, 66f);
+            MenuPresentation.Card(roundCard, accent);
 
             var badgeText = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18, alignment = TextAnchor.MiddleCenter, wordWrap = false
+                fontSize = 30, alignment = TextAnchor.MiddleCenter, wordWrap = false
             };
             GameTypography.Apply(badgeText, true);
             badgeText.normal.textColor = MenuPresentation.DisplayColor(ink);
-            GUI.Label(new Rect(88f, 51f, 128f, 44f), "ROUND " + roundNumber, badgeText);
+            GUI.Label(roundCard, "ROUND " + roundNumber, badgeText);
 
             var heading = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 34, alignment = TextAnchor.MiddleLeft, wordWrap = false
+                fontSize = 22, alignment = TextAnchor.MiddleCenter, wordWrap = false
             };
             GameTypography.Apply(heading, true);
-            heading.normal.textColor = MenuPresentation.DisplayColor(ink);
-            GUI.Label(new Rect(244f, 45f, 840f, 56f), "WHAT'S NEW THIS ROUND?", heading);
+            heading.normal.textColor = MenuPresentation.DisplayColor(paper);
+            GUI.Label(new Rect(70f, 96f, 1060f, 30f), "WHAT'S NEW THIS ROUND?", heading);
 
-            int cardCount = roundNumber >= 3 ? 3 : 1;
-            float cardHeight = cardCount == 3 ? 128f : 264f;
+            int cardCount = roundNumber >= 3 ? 2 : 1;
+            float cardHeight = cardCount == 2 ? 174f : 264f;
             float gap = 10f;
             float totalHeight = cardCount * cardHeight + (cardCount - 1) * gap;
             float cardTop = 132f + (416f - totalHeight) * .5f;
@@ -558,24 +562,24 @@ namespace CrazyElevator.Managers
                 if (roundNumber >= 3)
                 {
                     if (i == 0) DrawRoundUnlockCard(card, accent, edge,
-                        "!", "MONSTERS", "Monsters patrol the shaft and can knock your elevator back.");
-                    else if (i == 1) DrawRoundUnlockCard(card, accent, edge,
-                        "↯", "TORNADOES + WORLD HAZARDS", "Tornadoes sweep the shaft; each world adds its own travel hazard.");
+                        "!", "MONSTERS", "Monsters patrol the shaft and knock your elevator back. Go around them.",
+                        UnlockDemo.Monster, elapsed);
                     else DrawRoundUnlockCard(card, accent, edge,
-                        "↔", "TELEPORTERS", "Marked gates jump between floors. Check the destination before entering.");
+                        "↯", "TORNADOES + WORLD HAZARDS", "Tornadoes sweep across and spin you out; each world adds its own hazard.",
+                        UnlockDemo.Tornado, elapsed);
                 }
                 else if (roundNumber == 2)
                 {
                     DrawRoundUnlockCard(card, accent, edge,
-                        "VIP", "VIP PASSENGERS", "A VIP appears midway through the shift and is worth a delivery bonus.");
+                        "VIP", "VIP PASSENGERS", "Halfway through, one waiting passenger becomes a VIP worth +250. Only the first car to reach them gets the bonus. Race for it!",
+                        UnlockDemo.Vip, elapsed);
                 }
             }
 
             if (elapsed >= DimensionRevealConfirmDelay)
             {
                 Rect confirm = new Rect(450f, 574f, 300f, 50f);
-                Color face = confirm.Contains(Event.current.mousePosition) ? paper : MenuPresentation.Teal;
-                MenuPresentation.Plaque(confirm, face, ink, 5f);
+                MenuPresentation.Card(confirm, MenuPresentation.Teal, confirm.Contains(Event.current.mousePosition), 5f);
                 badgeText.fontSize = 19;
                 GUI.Label(confirm, "START ROUND", badgeText);
                 DrawGameplayKeyHint(new Rect(confirm.xMax + 12f, confirm.y, 50f, 50f), GameplayConfirmKey);
@@ -587,23 +591,19 @@ namespace CrazyElevator.Managers
             GUI.color = previousColor;
         }
 
-        static void DrawRoundUnlockCard(Rect card, Color accent, Color edge,
-            string mark, string title, string description)
-        {
-            MenuPresentation.Plaque(card, MenuPresentation.Paper, edge, 7f);
-            MenuPresentation.Paint(new Rect(card.x, card.y, 8f, card.height), accent);
-            Rect icon = new Rect(card.x + 22f, card.center.y - 42f, 84f, 84f);
-            MenuPresentation.Plaque(icon, Color.Lerp(MenuPresentation.Wall, accent, .22f), edge, 4f);
+        enum UnlockDemo { Vip, Monster, Tornado }
 
-            var markStyle = new GUIStyle(GUI.skin.label)
-            {
-                fontSize = mark.Length > 2 ? 16 : 25,
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = false
-            };
-            GameTypography.Apply(markStyle, true);
-            markStyle.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Ink);
-            GUI.Label(icon, mark, markStyle);
+        // A round-unlock card: a looping animated preview on the left (drawn with
+        // the tutorial story's cartoon pieces) and the rule on the right.
+        static void DrawRoundUnlockCard(Rect card, Color accent, Color edge,
+            string mark, string title, string description, UnlockDemo demo, float elapsed)
+        {
+            MenuPresentation.Card(card, accent);
+            float previewHeight = card.height - 34f;
+            Rect icon = new Rect(card.x + 20f, card.y + 15f, previewHeight * 1.65f, previewHeight);
+            MenuPresentation.Plaque(icon, edge, MenuPresentation.Ink, 4f);
+            Rect stage = new Rect(icon.x + 5f, icon.y + 5f, icon.width - 10f, icon.height - 10f);
+            DrawUnlockDemo(stage, demo, elapsed);
 
             var titleStyle = new GUIStyle(GUI.skin.label)
             {
@@ -611,7 +611,8 @@ namespace CrazyElevator.Managers
             };
             GameTypography.Apply(titleStyle, true);
             titleStyle.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Ink);
-            GUI.Label(new Rect(icon.xMax + 24f, card.y + 16f, card.width - 158f, 38f), title, titleStyle);
+            float textX = icon.xMax + 26f, textWidth = card.xMax - textX - 26f;
+            GUI.Label(new Rect(textX, card.y + 18f, textWidth, 38f), title, titleStyle);
 
             var bodyStyle = new GUIStyle(GUI.skin.label)
             {
@@ -619,8 +620,164 @@ namespace CrazyElevator.Managers
             };
             GameTypography.Apply(bodyStyle);
             bodyStyle.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Ink);
-            GUI.Label(new Rect(icon.xMax + 24f, card.y + 58f, card.width - 158f, card.height - 66f),
-                description, bodyStyle);
+            GUI.Label(new Rect(textX, card.y + 60f, textWidth, card.height - 70f), description, bodyStyle);
+        }
+
+        // ---------- Animated unlock previews (loop every 4.2 s) ----------
+        static readonly Color DemoWall = new Color32(226, 214, 236, 255);
+        static readonly Color DemoFloor = new Color32(150, 112, 92, 255);
+        static readonly Color DemoShaft = new Color32(92, 84, 110, 255);
+        static readonly Color DemoCoral = new Color32(255, 124, 104, 255);
+        static readonly Color DemoTeal = new Color32(75, 226, 202, 255);
+        static readonly Color DemoGold = new Color32(255, 205, 82, 255);
+        static readonly Color DemoInk = new Color32(29, 35, 49, 255);
+
+        static void DrawUnlockDemo(Rect s, UnlockDemo demo, float elapsed)
+        {
+            float t = Mathf.Repeat(elapsed, 4.2f);
+            float u = s.height / 220f;
+            MenuManager.StoryFill(s, DemoWall);
+            float floorY = s.yMax - s.height * .16f;
+            MenuManager.StoryFill(new Rect(s.x, floorY, s.width, s.yMax - floorY), DemoFloor);
+            switch (demo)
+            {
+                case UnlockDemo.Vip: DrawVipDemo(s, t, u, floorY); break;
+                case UnlockDemo.Monster: DrawMonsterDemo(s, t, u, floorY); break;
+                case UnlockDemo.Tornado: DrawTornadoDemo(s, t, u, floorY); break;
+            }
+        }
+
+        static float DemoEase(float t) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t));
+
+        // A crowned VIP glows at the landing; both lifts race down; coral wins, +250.
+        static void DrawVipDemo(Rect s, float t, float u, float floorY)
+        {
+            float laneA = s.x + s.width * .2f, laneB = s.x + s.width * .4f;
+            MenuManager.StoryFill(new Rect(laneA - 24f * u, s.y, 48f * u, floorY - s.y), DemoShaft);
+            MenuManager.StoryFill(new Rect(laneB - 24f * u, s.y, 48f * u, floorY - s.y), DemoShaft);
+            Vector2 carSize = new Vector2(42f, 56f) * u;
+            float coralDrop = DemoEase((t - .2f) / 1.1f), tealDrop = DemoEase((t - .2f) / 1.9f);
+            Rect coral = new Rect(laneA - carSize.x * .5f, Mathf.Lerp(s.y + 4f, floorY - carSize.y, coralDrop), carSize.x, carSize.y);
+            Rect teal = new Rect(laneB - carSize.x * .5f, Mathf.Lerp(s.y + 4f, floorY - carSize.y, tealDrop), carSize.x, carSize.y);
+            MenuManager.DrawStoryCar(coral, DemoCoral, DemoEase((t - 1.3f) / .2f), 0f);
+            MenuManager.DrawStoryCar(teal, DemoTeal, 0f, 0f);
+
+            // The VIP: glowing, crowned, hopping into the coral car.
+            float hop = DemoEase((t - 1.55f) / .5f);
+            Vector2 home = new Vector2(s.x + s.width * .78f, floorY);
+            Vector2 feet = Vector2.Lerp(home, new Vector2(coral.center.x, floorY - 4f * u), hop)
+                + Vector2.down * Mathf.Sin(hop * Mathf.PI) * 40f * u;
+            if (hop < .96f)
+            {
+                float glow = (34f + 6f * Mathf.Sin(t * 6f)) * u;
+                MenuManager.StoryRound(new Rect(feet.x - glow, feet.y - glow * 1.9f, glow * 2f, glow * 2f),
+                    new Color(DemoGold.r, DemoGold.g, DemoGold.b, .3f), glow);
+                float height = 62f * u * (1f - hop * .5f);
+                MenuManager.DrawStoryBean(feet, height, new Color32(255, 222, 130, 255), false, t);
+                float crownY = feet.y - height - 12f * u;
+                MenuManager.StoryFill(new Rect(feet.x - 14f * u, crownY + 6f * u, 28f * u, 8f * u), DemoGold);
+                for (int i = 0; i < 3; i++)
+                    MenuManager.StoryFill(new Rect(feet.x - 14f * u + i * 10f * u, crownY + (i == 1 ? -2f : 1f) * u, 8f * u, 9f * u), DemoGold);
+            }
+            // +250 floats up from the winning car.
+            float bonus = Mathf.Clamp01((t - 2.05f) / 1.2f);
+            if (bonus > 0f && bonus < 1f)
+            {
+                var style = new GUIStyle(GUI.skin.label) { fontSize = Mathf.Max(1, Mathf.RoundToInt(26f * u)), alignment = TextAnchor.MiddleCenter };
+                GameTypography.Apply(style, true);
+                Rect label = new Rect(coral.center.x - 50f * u, coral.y - 34f * u - bonus * 30f * u, 100f * u, 30f * u);
+                MenuPresentation.Label(label, new GUIContent("+250"), style, new Color(DemoGold.r, DemoGold.g, DemoGold.b, 1f - bonus * bonus));
+            }
+            // Teal arrives too late and fumes.
+            if (t > 2.4f)
+                for (int i = 0; i < 2; i++)
+                {
+                    float rise = Mathf.Repeat(t * 1.5f + i * .5f, 1f);
+                    MenuManager.StoryRound(new Rect(teal.center.x - 12f * u + i * 14f * u, teal.y - 8f * u - rise * 26f * u, 12f * u, 12f * u),
+                        new Color(1f, 1f, 1f, .8f * (1f - rise)), 6f * u);
+                }
+        }
+
+        // A monster bobs in the shaft; the lift bonks into it, bounces, changes lane and passes.
+        static void DrawMonsterDemo(Rect s, float t, float u, float floorY)
+        {
+            float laneA = s.x + s.width * .36f, laneB = s.x + s.width * .62f;
+            MenuManager.StoryFill(new Rect(laneA - 24f * u, s.y, 48f * u, floorY - s.y), DemoShaft);
+            MenuManager.StoryFill(new Rect(laneB - 24f * u, s.y, 48f * u, floorY - s.y), DemoShaft);
+            Vector2 monster = new Vector2(laneA, s.y + s.height * .3f + Mathf.Sin(t * 3f) * 6f * u);
+            float size = 50f * u;
+            MenuManager.StoryRound(new Rect(monster.x - size * .5f - 3f, monster.y - size * .5f - 3f, size + 6f, size + 6f), DemoInk, size * .5f);
+            MenuManager.StoryRound(new Rect(monster.x - size * .5f, monster.y - size * .5f, size, size), new Color32(150, 92, 220, 255), size * .5f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                MenuManager.StoryRound(new Rect(monster.x + side * 10f * u - 6f * u, monster.y - 10f * u, 12f * u, 12f * u), Color.white, 6f * u);
+                MenuManager.StoryRound(new Rect(monster.x + side * 10f * u - 3f * u, monster.y - 6f * u, 6f * u, 6f * u), DemoInk, 3f * u);
+                MenuManager.StoryFill(new Rect(monster.x + side * 16f * u - 4f * u, monster.y - size * .5f - 8f * u, 8f * u, 12f * u), new Color32(150, 92, 220, 255));
+            }
+            Vector2 carSize = new Vector2(40f, 54f) * u;
+            float bottomY = floorY - carSize.y;
+            float hitY = monster.y + size * .5f + 2f;
+            // 0-1.2 climb to the monster, 1.2-1.9 bounce back, 2.2-2.7 change lane, 2.7-4 climb past.
+            float x = laneA, y;
+            if (t < 1.2f) y = Mathf.Lerp(bottomY, hitY, DemoEase(t / 1.2f));
+            else if (t < 1.9f) y = hitY + Mathf.Sin(DemoEase((t - 1.2f) / .7f) * Mathf.PI * .5f) * 60f * u;
+            else
+            {
+                y = hitY + 60f * u;
+                x = Mathf.Lerp(laneA, laneB, DemoEase((t - 2.2f) / .5f));
+                y = Mathf.Lerp(y, s.y + 6f, DemoEase((t - 2.7f) / 1.2f));
+            }
+            Rect car = new Rect(x - carSize.x * .5f, y, carSize.x, carSize.y);
+            float wobble = t > 1.2f && t < 1.9f ? Mathf.Sin((t - 1.2f) * 30f) * 8f * (1.9f - t) : 0f;
+            MenuManager.DrawStoryCar(car, DemoCoral, 0f, wobble);
+            if (t > 1.15f && t < 1.6f)
+            {
+                float burst = (t - 1.15f) / .45f;
+                Vector2 at = new Vector2(laneA, hitY);
+                for (int i = 0; i < 6; i++)
+                {
+                    float angle = i * Mathf.PI / 3f;
+                    Vector2 p = at + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * (8f + 34f * burst) * u;
+                    MenuManager.StoryRound(new Rect(p.x - 5f * u, p.y - 5f * u, 10f * u, 10f * u),
+                        new Color(DemoGold.r, DemoGold.g, DemoGold.b, 1f - burst), 5f * u);
+                }
+            }
+        }
+
+        // A tornado sweeps across the landing and sends the lift spinning.
+        static void DrawTornadoDemo(Rect s, float t, float u, float floorY)
+        {
+            Vector2 carSize = new Vector2(44f, 58f) * u;
+            float carX = s.x + s.width * .55f;
+            float sweep = Mathf.Lerp(s.x + 30f * u, s.xMax - 30f * u, Mathf.Clamp01(t / 3f));
+            // Stacked, wobbling rings make the funnel.
+            for (int ring = 0; ring < 7; ring++)
+            {
+                float width = (16f + ring * 9f) * u;
+                float y = floorY - 10f * u - ring * 15f * u;
+                float wob = Mathf.Sin(t * 9f + ring * .8f) * 6f * u;
+                MenuManager.StoryRound(new Rect(sweep + wob - width * .5f, y - 6f * u, width, 12f * u),
+                    new Color(.55f, .62f, .74f, .85f), 6f * u);
+            }
+            for (int i = 0; i < 5; i++)
+            {
+                float angle = t * 7f + i * 1.3f;
+                Vector2 bit = new Vector2(sweep + Mathf.Cos(angle) * 34f * u, floorY - 30f * u - i * 16f * u);
+                MenuManager.StoryRound(new Rect(bit.x - 3f * u, bit.y - 3f * u, 6f * u, 6f * u), new Color32(120, 110, 140, 255), 3f * u);
+            }
+            // The lift spins while the funnel passes over it.
+            float hit = Mathf.Clamp01((sweep - (carX - 30f * u)) / (60f * u));
+            float spin = hit > 0f && hit < 1f ? hit * 720f : 0f;
+            float slide = hit >= 1f ? 16f * u : hit * 16f * u;
+            Rect car = new Rect(carX - carSize.x * .5f + slide, floorY - carSize.y, carSize.x, carSize.y);
+            MenuManager.StoryTransform(car.center, spin, Vector2.one, () => MenuManager.DrawStoryCar(car, DemoTeal, 0f, 0f));
+            if (hit > 0f && hit < 1f)
+                for (int i = 0; i < 3; i++)
+                {
+                    float angle = t * 10f + i * 2.1f;
+                    Vector2 star = car.center + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle) * .5f) * 34f * u + Vector2.down * 36f * u;
+                    MenuManager.StoryRound(new Rect(star.x - 4f * u, star.y - 4f * u, 8f * u, 8f * u), DemoGold, 4f * u);
+                }
         }
     }
 }

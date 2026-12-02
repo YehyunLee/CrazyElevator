@@ -80,6 +80,23 @@ namespace CrazyElevator.Shared
                 case "ASTRONAUT":
                     DrawTether(pixels, size, center, cream);
                     break;
+                case "OCTOPUS":
+                    DrawInk(pixels, size, center, cream);
+                    break;
+                case "THIEF":
+                    DrawLootBag(pixels, size, center, cream);
+                    break;
+                case "CUPID":
+                case "POPSTAR":
+                    DrawSparkle(pixels, size, center, cream);
+                    break;
+                case "BUBBLER":
+                    DrawInk(pixels, size, center, cream);
+                    break;
+                case "COMET":
+                    DrawSparkle(pixels, size, center, cream);
+                    Line(pixels, size, center + new Vector2(10, 10), center + new Vector2(30, 30), cream, 4f);
+                    break;
                 case "ALIEN":
                     DrawSaucer(pixels, size, center, cream);
                     break;
@@ -92,6 +109,23 @@ namespace CrazyElevator.Shared
             }
 
             return Texture(pixels, size, "Passenger " + kind + " icon");
+        }
+
+        static void DrawInk(Color32[] pixels, int size, Vector2 center, Color color)
+        {
+            Circle(pixels, size, center + new Vector2(0, -4), 20f, color, true);
+            Circle(pixels, size, center + new Vector2(-24, 18), 7f, color, true);
+            Circle(pixels, size, center + new Vector2(22, 22), 6f, color, true);
+            Circle(pixels, size, center + new Vector2(27, -14), 5f, color, true);
+            Circle(pixels, size, center + new Vector2(-26, -20), 4f, color, true);
+        }
+
+        static void DrawLootBag(Color32[] pixels, int size, Vector2 center, Color color)
+        {
+            Circle(pixels, size, center + new Vector2(0, 6), 22f, color, true);
+            Line(pixels, size, center + new Vector2(-10, -20), center + new Vector2(10, -20), color, 7f);
+            Line(pixels, size, center + new Vector2(-12, -26), center + new Vector2(-4, -18), color, 5f);
+            Line(pixels, size, center + new Vector2(12, -26), center + new Vector2(4, -18), color, 5f);
         }
 
         static void DrawSparkle(Color32[] pixels, int size, Vector2 center, Color color)

@@ -13,8 +13,6 @@ namespace CrazyElevator.Managers
         const int OppositeMovementStep = 10;
         const float TutorialCardTravelSeconds = .18f;
         const float TutorialPracticeSeconds = 1.25f;
-        const float TutorialStoryLineSeconds = 2.8f;
-        const float TutorialStoryFadeSeconds = .6f;
         const float TutorialHandoffFadeSeconds = .8f;
         const float TutorialCountdownSeconds = 3f;
         int tutorialCollisionSeat = -1;
@@ -24,6 +22,11 @@ namespace CrazyElevator.Managers
         readonly ElevatorManager[] roundPassengerActors = new ElevatorManager[2];
         readonly List<string> roundPassengerKinds = new List<string>();
         const float RoundPassengerSkipDelay = .7f;
+        // Cards advance on their own after this long; confirm skips ahead sooner.
+        const float RoundPassengerAutoAdvanceSeconds = 6f;
+        // Passenger types already shown this session are not shown again before
+        // later rounds or rematches. Restarting the game shows them all again.
+        static readonly HashSet<string> introducedRoundPassengerKinds = new HashSet<string>();
         ElevatorManager roundPassengerPreviewActor;
         int roundPassengerIndex;
         float roundPassengerTimer;
@@ -31,11 +34,6 @@ namespace CrazyElevator.Managers
             { "COURIER", "INTERVIEW", "HUNTER", "PREGNANT", "BOSS", "GROUP", "BOUNCER", "ELDERLY", "HANDYMAN", "DIVER" };
         static readonly string[] TutorialCharacterNames =
             { "COURIER", "INTERVIEW CANDIDATE", "HUNTER", "MOM + BABY", "BOSS", "THE TRIO", "BOUNCER", "GRANDMA", "HANDYMAN", "DIVER" };
-        static readonly string[] TutorialStoryLines =
-        {
-            "DELIVER PASSENGERS FOR POINTS.",
-            "OUTSCORE YOUR RIVAL TO WIN THE ROUND."
-        };
         enum TutorialCardMotion
         {
             Hidden,
@@ -106,6 +104,9 @@ namespace CrazyElevator.Managers
         readonly float[] tutorialCompletionTimes = new float[2];
         // How long the current step's card has been fully on screen.
         readonly float[] tutorialStepSettledTimes = new float[2];
+        // When each player last finished a step, for the "NICE!" stamp.
+        readonly float[] tutorialCelebratedAt = { -10f, -10f };
+        readonly int[] tutorialStepsCompleted = new int[2];
         const float TutorialInfoCardSeconds = 1.8f;
         readonly bool[] tutorialResumeActorOnCardSettled = new bool[2];
         readonly int[] tutorialKickBaseline = new int[2];
@@ -200,6 +201,7 @@ namespace CrazyElevator.Managers
             tutorialFinalePhase = TutorialFinalePhase.None;
             tutorialFinaleTimer = 0f;
             tutorialStoryIndex = 0;
+            tutorialPrologueActive = false;
             tutorialGame = null;
             tutorialActors[0] = tutorialActors[1] = null;
             InitializeTutorialActors();
@@ -246,9 +248,11 @@ namespace CrazyElevator.Managers
                 tutorialLateralGoalsReached[i] = 0;
                 tutorialLastLateralX[i] = actor != null ? actor.RouteLateralX : 0f;
                 tutorialRejoinedShaft[i] = false;
+                tutorialStepsCompleted[i] = 0;
+                tutorialCelebratedAt[i] = -10f;
                 tutorialBoostCompleted[i] = false;
                 tutorialStopCompleted[i] = false;
-                if (actor != null && tutorialIntroReady)
+                if (actor != null && tutorialIntroReady && !tutorialPrologueActive)
                 {
                     tutorialCardMotions[i] = TutorialCardMotion.Entering;
                     tutorialCardMotionTimes[i] = 0f;
@@ -308,6 +312,16 @@ namespace CrazyElevator.Managers
                 PauseTutorialGame();
                 menuFadeAlpha = 0f;
                 tutorialIntroReady = true;
+                // The animated story prologue plays before the practice cards.
+                tutorialPrologueActive = true;
+                BeginTutorialStory(PrologueScenes);
+                return;
+            }
+
+            if (tutorialPrologueActive)
+            {
+                if (!UpdateTutorialStory()) return;
+                tutorialPrologueActive = false;
                 for (int i = 0; i < tutorialActors.Length; i++)
                 {
                     if (tutorialActors[i] == null) continue;
@@ -387,11 +401,8 @@ namespace CrazyElevator.Managers
             switch (step)
             {
                 case 0:
-                    return actor.HasChosenBoardingDoor;
+                    return actor.CurrentPassengers.Count >= ElevatorRound.PracticePassengersPerSeat;
                 case 1:
-                    return actor.OpenBoardingDoorCount == 3
-                        && actor.CurrentPassengers.Count >= ElevatorRound.PracticePassengersPerSeat;
-                case 2:
                     return actor.TravelStartCount > tutorialTravelStartBaseline[index];
                 // Movement progress is gathered throughout the lesson transition.
                 case 3:
@@ -487,13 +498,21 @@ namespace CrazyElevator.Managers
         {
             ElevatorManager actor = tutorialActors[index];
             int step = tutorialSteps[index];
+            tutorialCelebratedAt[index] = Time.unscaledTime;
+            tutorialStepsCompleted[index]++;
+            actor.CelebrateTutorialStep(tutorialStepsCompleted[index]);
             int nextStep = step + 1;
             if (step == 3)
                 nextStep = OppositeMovementStep;
+            else if (step == 1)
+                nextStep = 3;
             else if (step == OppositeMovementStep)
                 nextStep = actor.Match != null ? LateralTravelStep : 4;
             else if (step == LateralTravelStep)
                 nextStep = 4;
+            // Kicking is no longer taught: after drop-offs the player is done.
+            else if (step == 6)
+                nextStep = TutorialWaitingStep;
             tutorialMoveSeconds[index] = 0f;
             tutorialMoveDistance[index] = 0f;
             tutorialBoostSeconds[index] = 0f;
@@ -501,11 +520,12 @@ namespace CrazyElevator.Managers
             tutorialBoostCompleted[index] = false;
             tutorialStopCompleted[index] = false;
             if (nextStep == 1)
-                tutorialTargetFloor[index] = actor.SelectedPassengerDestination;
-            // The stop target must belong to someone actually aboard, so they get off there.
-            if (nextStep == 2 && (tutorialTargetFloor[index] < 0
-                    || !TutorialHasPassengerFor(actor, tutorialTargetFloor[index])))
+                tutorialTravelStartBaseline[index] = actor.TravelStartCount;
+            if (nextStep == 5)
+            {
                 tutorialTargetFloor[index] = FindTutorialPassengerFloor(actor);
+                tutorialFloorStopBaseline[index] = actor.FloorStopCount;
+            }
             if (nextStep == 7)
             {
                 tutorialKickBaseline[index] = actor.KickoutCount;
@@ -537,14 +557,35 @@ namespace CrazyElevator.Managers
         public static bool TutorialAllowsStopAt(ElevatorManager actor, int floor, int stop)
         {
             MenuManager menu = Current;
-            InputManager input = InputManager.Instance;
-            if (menu == null || !menu.tutorialActive || actor == null || input == null) return true;
-            int index = System.Array.IndexOf(menu.tutorialActors, actor);
-            if (index < 0 || input.GetTutorialInputMode(actor.Seat) != InputManager.TutorialInputMode.Stop)
-                return true;
-            int target = menu.tutorialTargetFloor[index];
+            if (menu == null || !menu.tutorialActive || actor == null
+                || !TryGetTutorialStopFloor(actor, out int target)) return true;
             return stop == ElevatorRound.CenterStop
                 && (target >= 0 ? floor == target : TutorialHasPassengerFor(actor, floor));
+        }
+
+        public static bool TutorialCanAutoStopAt(ElevatorManager actor, int floor, int stop)
+        {
+            if (!TutorialActive || actor == null) return true;
+            if (!TryGetTutorialStopFloor(actor, out int target)) return false;
+            return floor == target && stop == ElevatorRound.CenterStop;
+        }
+
+        public static bool TutorialAllowsAutoBoarding(ElevatorManager actor)
+            => TutorialActorOnCard(actor, 0, 1);
+
+        public static bool TutorialAllowsAutoDeparture(ElevatorManager actor)
+            => TutorialActorOnCard(actor, 1);
+
+        static bool TutorialActorOnCard(ElevatorManager actor, int firstStep, int secondStep = -1)
+        {
+            if (!TutorialActive) return true;
+            MenuManager menu = Current;
+            if (menu == null || actor == null) return false;
+            int index = System.Array.IndexOf(menu.tutorialActors, actor);
+            if (index < 0) return false;
+            int step = menu.tutorialCardMotions[index] == TutorialCardMotion.Exiting
+                ? menu.tutorialNextSteps[index] : menu.tutorialSteps[index];
+            return step == firstStep || step == secondStep;
         }
 
         int FindTutorialPassengerFloor(ElevatorManager actor)
@@ -595,14 +636,13 @@ namespace CrazyElevator.Managers
         {
             switch (step)
             {
-                case 0: return InputManager.TutorialInputMode.OpenDoor;
-                case 1: return InputManager.TutorialInputMode.BoardPassengers;
-                case 2: return InputManager.TutorialInputMode.CloseDoors;
+                case 0: return InputManager.TutorialInputMode.Free;
+                case 1: return InputManager.TutorialInputMode.Move;
                 case 3:
                 case OppositeMovementStep:
                 case LateralTravelStep: return InputManager.TutorialInputMode.Move;
                 case 4: return InputManager.TutorialInputMode.Boost;
-                case 5: return InputManager.TutorialInputMode.Stop;
+                case 5: return InputManager.TutorialInputMode.Move;
                 case 6: return InputManager.TutorialInputMode.SelectPassenger;
                 case 7: return InputManager.TutorialInputMode.Kickout;
                 default: return InputManager.TutorialInputMode.Free;
@@ -684,6 +724,7 @@ namespace CrazyElevator.Managers
                 return;
             }
             tutorialFinalePhase = TutorialFinalePhase.Story;
+            BeginTutorialStory(EpilogueScenes);
         }
 
         bool PassengerGalleryNextPressed()
@@ -716,12 +757,10 @@ namespace CrazyElevator.Managers
                     if (tutorialCollisionHitConfirmed && tutorialFinaleTimer >= 1.2f) AdvanceTutorialCollision();
                     break;
                 case TutorialFinalePhase.Story:
-                    if (tutorialFinaleTimer >= TutorialStoryLineSeconds)
+                    if (UpdateTutorialStory())
                     {
-                        tutorialStoryIndex++;
                         tutorialFinaleTimer = 0f;
-                        if (tutorialStoryIndex >= TutorialStoryLines.Length)
-                            tutorialFinalePhase = TutorialFinalePhase.FadeToControls;
+                        tutorialFinalePhase = TutorialFinalePhase.FadeToControls;
                     }
                     break;
                 case TutorialFinalePhase.FadeToControls:
@@ -788,6 +827,7 @@ namespace CrazyElevator.Managers
             foreach (var rider in roundPassengerPreviewActor.AllRiders)
                 if (rider != null && !string.IsNullOrEmpty(rider.Kind)
                     && !roundPassengerKinds.Contains(rider.Kind)) roundPassengerKinds.Add(rider.Kind);
+            roundPassengerKinds.RemoveAll(kind => introducedRoundPassengerKinds.Contains(kind));
             if (roundPassengerKinds.Count == 0) return false;
 
             roundPassengerIntroductionActive = true;
@@ -807,15 +847,21 @@ namespace CrazyElevator.Managers
         {
             roundPassengerTimer += Time.unscaledDeltaTime;
             roundPassengerPreviewActor?.AnimateRoundPassengerDemo(roundPassengerTimer);
-            if (PassengerGalleryNextPressed()) AdvanceRoundPassenger();
+            if (PassengerGalleryNextPressed() || roundPassengerTimer >= RoundPassengerAutoAdvanceSeconds)
+                AdvanceRoundPassenger();
         }
 
         void AdvanceRoundPassenger()
         {
             roundPassengerTimer = 0f;
+            if (roundPassengerIndex >= 0 && roundPassengerIndex < roundPassengerKinds.Count)
+                introducedRoundPassengerKinds.Add(roundPassengerKinds[roundPassengerIndex]);
             while (++roundPassengerIndex < roundPassengerKinds.Count)
                 if (roundPassengerPreviewActor.PrepareRoundPassengerDemo(roundPassengerKinds[roundPassengerIndex]))
+                {
+                    if (roundPassengerIndex > 0) SfxManager.Instance?.PlayGuideStep();
                     return;
+                }
             roundPassengerPreviewActor.FinishRoundPassengerDemo();
             roundPassengerActors[0]?.BeginRoundCountdown();
             roundPassengerActors[1]?.BeginRoundCountdown();
@@ -831,12 +877,28 @@ namespace CrazyElevator.Managers
             int knownIndex = System.Array.IndexOf(TutorialCharacterKinds, kind);
             string name = knownIndex >= 0 ? TutorialCharacterNames[knownIndex] : RoundPassengerName(kind);
             DrawPassengerGalleryCard(roundPassengerPreviewActor,
-                "ROUND PASSENGERS  " + (roundPassengerIndex + 1) + " / " + roundPassengerKinds.Count,
+                "NEW PASSENGER  " + (roundPassengerIndex + 1) + " / " + roundPassengerKinds.Count,
                 name, roundPassengerPreviewActor.RoundPassengerDemoCaption(kind));
         }
 
         string RoundPassengerName(string kind)
         {
+            switch (kind)
+            {
+                case "OCTOPUS": return "INKY THE OCTOPUS";
+                case "THIEF": return "PIP THE BANDIT";
+                case "COMET": return "COSMO THE STAR KID";
+                case "COFFEE": return "THE COFFEE INTERN";
+                case "BUBBLER": return "BUBBLES";
+                case "CUPID": return "CUPID";
+                case "ROBOT": return "ROBO";
+                case "POPSTAR": return "THE POPSTAR";
+                case "FAIRY": return "THE FAIRY";
+                case "GOBLIN": return "THE GOBLIN";
+                case "MUSHROOM": return "THE MUSHROOM";
+                case "ASTRONAUT": return "THE ASTRONAUT";
+                case "ALIEN": return "THE ALIEN";
+            }
             foreach (var rider in roundPassengerPreviewActor.AllRiders)
                 if (rider != null && rider.Kind == kind && rider.Data != null
                     && !string.IsNullOrEmpty(rider.Data.displayName)) return rider.Data.displayName;
@@ -885,13 +947,12 @@ namespace CrazyElevator.Managers
             switch (step)
             {
                 case -1: return "PRACTICE SHIFT";
-                case 0: return "OPEN A DOOR";
-                case 1: return "OPEN ALL 3 DOORS";
-                case 2: return "CLOSE & GO";
+                case 0: return "AUTO BOARDING";
+                case 1: return "AUTO DEPARTURE";
                 case 3: case OppositeMovementStep: return "MOVE THE ELEVATOR";
                 case LateralTravelStep: return "MOVE SIDEWAYS";
                 case 4: return "BOOST";
-                case 5: return "STOP";
+                case 5: return "AUTO STOP";
                 case 6: return "DROP-OFF";
                 case 7: return "KICK";
                 case 8: return tutorialCollisionHitConfirmed ? "NICE HIT!" : "BUMP YOUR RIVAL";
@@ -911,20 +972,20 @@ namespace CrazyElevator.Managers
             ElevatorManager actor = tutorialActors[index];
             switch (step)
             {
-                case 0: return "Tap to open";
-                case 1: return "Passengers are boarding…";
-                case 2: return "Press to leave";
+                case 0: return "Doors open. Passengers board automatically.";
+                case 1: return "Doors close and travel begins automatically.";
                 case 3: case OppositeMovementStep: return "Hold to move";
                 case 4: return "Hold both to boost";
                 case 5:
-                    if (actor.TutorialStopInProgress) return "Doors opening…";
-                    return TutorialStopDirection(index) == 0 ? "Press to stop here" : "Hold to steer";
+                    if (actor.TutorialStopInProgress) return "Doors open automatically.";
+                    return TutorialStopDirection(index) == 0
+                        ? "The elevator stops and opens the doors." : "Steer to the highlighted floor.";
                 case 6: return "Riders get off on their own";
                 case 7: return actor.HasSelectedBoardedPassenger ? "Press to kick" : "Select the highlighted rider";
                 case LateralTravelStep:
                     if (TutorialLateralStopsReached(index) && actor.TutorialReadyToRejoin)
                         return actor.TutorialRejoinVerticalDirection > 0 ? "Hold to go up" : "Hold to go down";
-                    return "Hold to steer";
+                    return "Hold: slides to a floor, then sideways";
                 case 8: return tutorialCollisionHitConfirmed ? "You knocked the rival back" : "Hold both to bump";
                 default: return string.Empty;
             }
@@ -936,6 +997,11 @@ namespace CrazyElevator.Managers
             // Do not let the tutorial card appear over the intro animation.
             if (!tutorialIntroReady)
                 return;
+            if (tutorialPrologueActive)
+            {
+                DrawTutorialStory(new Rect(0f, 0f, Screen.width, Screen.height));
+                return;
+            }
 
             if (tutorialGame != null && tutorialGame.Match != null && tutorialActors[1] != null)
             {
@@ -1008,7 +1074,12 @@ namespace CrazyElevator.Managers
                 if (step == LateralTravelStep && motion == TutorialCardMotion.Settled)
                     DrawTutorialLateralGuide(view, index, top);
 
-                DrawTutorialActionCard(card, step, index, collision, accent);
+                // Cards pop in with a little overshoot; finished steps get a stamp.
+                float pop = motion == TutorialCardMotion.Entering ? EaseOutBack01(entrance)
+                    : motion == TutorialCardMotion.Exiting ? 1f - .08f * entrance : 1f;
+                StoryTransform(card.center, 0f, Vector2.one * Mathf.LerpUnclamped(.86f, 1f, pop),
+                    () => DrawTutorialActionCard(card, step, index, collision, accent));
+                DrawTutorialNiceStamp(card, index, accent);
             }
             finally
             {
@@ -1016,6 +1087,25 @@ namespace CrazyElevator.Managers
                 GUI.color = previousColor;
                 GUI.contentColor = previousContent;
             }
+        }
+
+        void DrawTutorialNiceStamp(Rect card, int index, Color accent)
+        {
+            float age = Time.unscaledTime - tutorialCelebratedAt[index];
+            if (age < 0f || age > .9f) return;
+            float pop = EaseOutBack01(Mathf.Clamp01(age / .22f));
+            float alpha = 1f - Mathf.Clamp01((age - .6f) / .3f);
+            Vector2 at = new Vector2(card.xMax - 40f, card.yMax - 6f);
+            Color previous = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            StoryTransform(at, -10f, Vector2.one * Mathf.LerpUnclamped(1.8f, 1f, pop), () =>
+            {
+                Rect stamp = new Rect(at.x - 62f, at.y - 21f, 124f, 42f);
+                StoryRound(new Rect(stamp.x - 3f, stamp.y - 3f, stamp.width + 6f, stamp.height + 6f), MenuPresentation.Ink, 12f);
+                StoryRound(stamp, StoryGold, 10f);
+                DrawTutorialText(stamp, "NICE!", cardTitle, 24, MenuPresentation.Ink);
+            });
+            GUI.color = previous;
         }
 
         void DrawTutorialActionCard(Rect card, int step, int index, bool collision, Color accent)
@@ -1035,9 +1125,9 @@ namespace CrazyElevator.Managers
             DrawTutorialText(new Rect(card.x + 14f, card.y + 33f, card.width - 28f, 42f),
                 heading, cardTitle, 34, MenuPresentation.Paper);
 
-            int doorSlot = actor.TutorialSuggestedDoorSlot(0);
-            bool passive = step == 6 || step == 1 && actor.OpenBoardingDoorCount == 3
-                || step == 5 && actor.TutorialStopInProgress || collision && tutorialCollisionHitConfirmed;
+            bool passive = step == 0 || step == 1 || step == 6
+                || step == 5 && (TutorialStopDirection(index) == 0 || actor.TutorialStopInProgress)
+                || collision && tutorialCollisionHitConfirmed;
             string label = TutorialActionLabel(step, index);
             Rect row = new Rect(card.x + 14f, card.y + 79f, card.width - 28f, 43f);
             if (passive)
@@ -1047,21 +1137,7 @@ namespace CrazyElevator.Managers
             }
 
             bool keyboard = TutorialUsesKeyboard(actor.Seat);
-            if (step == 1)
-            {
-                // Show the real open doors so the player can tell which door remains.
-                for (int slot = 0; slot < 3; slot++)
-                {
-                    bool open = actor.TutorialDoorOpen(slot);
-                    string doorKey = TutorialExampleKey(1, keyboard ? actor.Seat : 1, index, slot);
-                    Rect key = new Rect(row.center.x - 157f + slot * 106f, row.y, 98f, row.height);
-                    if (!keyboard) doorKey = "STICK " + doorKey;
-                    DrawTutorialInputCap(key, open ? "OPEN" : doorKey, accent, !open && slot == doorSlot, open);
-                }
-                return;
-            }
-
-            string keyText = TutorialActionKey(step, index, doorSlot, keyboard);
+            string keyText = TutorialActionKey(step, index, keyboard);
             float keyWidth = keyText.Length > 9 ? 166f : keyText.Length > 2 ? 128f : 53f;
             float labelWidth = Mathf.Min(270f, row.width - keyWidth - 14f);
             float x = row.center.x - (keyWidth + 14f + labelWidth) * .5f;
@@ -1071,24 +1147,27 @@ namespace CrazyElevator.Managers
                 label, body, 23, MenuPresentation.Paper, TextAnchor.MiddleLeft);
         }
 
-        string TutorialActionKey(int step, int index, int doorSlot, bool keyboard)
+        string TutorialActionKey(int step, int index, bool keyboard)
         {
             ElevatorManager actor = tutorialActors[index];
             if (step == 7 && !actor.HasSelectedBoardedPassenger)
                 return keyboard ? "CLICK RIDER" : "STICK";
             if (step == 4 || step == 8)
-                return !keyboard ? "STICK ↑ + LB" : actor.Seat == 0 ? "W + SHIFT" : "↑ + R SHIFT";
-            if (keyboard) return TutorialExampleKey(step, actor.Seat, index, doorSlot);
-            if (step == 2 || step == 5 && TutorialStopDirection(index) == 0) return "A";
+                return !keyboard ? "STICK ↑ + A" : actor.Seat == 0 ? "W + SHIFT" : "↑ + R SHIFT";
+            if (keyboard) return TutorialExampleKey(step, actor.Seat, index);
             if (step == 7) return "B";
-            return "STICK " + TutorialExampleKey(step, 1, index, doorSlot);
+            return "STICK " + TutorialExampleKey(step, 1, index);
         }
+
+        static readonly int[] TutorialOrderWithRival = { 0, 1, 3, OppositeMovementStep, LateralTravelStep, 4, 5, 6 };
+        static readonly int[] TutorialOrderSolo = { 0, 1, 3, OppositeMovementStep, 4, 5, 6 };
 
         void DrawTutorialProgress(Rect card, int step, bool collision, bool hasRival, Color accent)
         {
-            int total = hasRival ? 11 : 9;
-            int current = collision ? total : step == OppositeMovementStep ? 5
-                : step == LateralTravelStep ? 6 : step < 4 ? step + 1 : step + (hasRival ? 3 : 2);
+            int[] order = hasRival ? TutorialOrderWithRival : TutorialOrderSolo;
+            // The bump practice is the final dot when there is a rival.
+            int total = order.Length + (hasRival ? 1 : 0);
+            int current = collision ? total : System.Array.IndexOf(order, step) + 1;
             float x = card.xMax - 14f - total * 12f + 4f;
             for (int i = 1; i <= total; i++)
             {
@@ -1128,11 +1207,8 @@ namespace CrazyElevator.Managers
             MenuPresentation.Label(rect, content, style, color);
         }
 
-        string TutorialExampleKey(int step, int seat, int index, int doorSlot)
+        string TutorialExampleKey(int step, int seat, int index)
         {
-            if (step == 0 || step == 1)
-                return seat == 1 ? new[] { "←", "↑", "→" }[doorSlot]
-                    : new[] { "A", "W", "D" }[doorSlot];
             if (step == 3 || step == OppositeMovementStep)
                 return TutorialMovementDirection(index, step) > 0
                     ? (seat == 1 ? "↑" : "W") : (seat == 1 ? "↓" : "S");
@@ -1163,11 +1239,12 @@ namespace CrazyElevator.Managers
         string TutorialStopInstruction(int index)
         {
             ElevatorManager actor = tutorialActors[index];
-            if (actor.TutorialStopInProgress) return "STOPPING";
+            if (actor.TutorialStopInProgress)
+                return "ARRIVING AT FLOOR " + ElevatorRound.FloorNumber(tutorialTargetFloor[index]);
             int direction = TutorialStopDirection(index);
             if (Mathf.Abs(direction) == 2) return "GO TO THE SHAFT";
             string action = direction > 0 ? "GO UP TO FLOOR "
-                : direction < 0 ? "GO DOWN TO FLOOR " : "STOP AT FLOOR ";
+                : direction < 0 ? "GO DOWN TO FLOOR " : "AUTO STOP AT FLOOR ";
             return action + ElevatorRound.FloorNumber(tutorialTargetFloor[index]);
         }
 
@@ -1231,6 +1308,8 @@ namespace CrazyElevator.Managers
         void DrawTutorialElevatorSpotlight(Rect view, int index, int step)
         {
             if (step != 3 && step != OppositeMovementStep && step != 4 && step != 5 && step != LateralTravelStep && step != 8) return;
+            // The shared screen shows both cars; a per-player dim would shade only one half.
+            if (tutorialGame != null && tutorialGame.Match != null && tutorialGame.Match.SharedShaftView) return;
             if (tutorialCardMotions[index] != TutorialCardMotion.Settled) return;
             float age = tutorialStepSettledTimes[index];
             const float spotlightSeconds = 1.5f;
@@ -1401,7 +1480,7 @@ namespace CrazyElevator.Managers
             float scale = MenuPresentation.GameplayHudScale(view.width, view.height);
             float maxTitleWidth = view.width * .82f;
             cardTitle.fontSize = Mathf.Max(1, Mathf.RoundToInt(70f * scale));
-            float measuredWidth = cardTitle.CalcSize(new GUIContent("TUTORIAL")).x;
+            float measuredWidth = cardTitle.CalcSize(new GUIContent("PRACTICE SHIFT")).x;
             if (measuredWidth > maxTitleWidth)
                 cardTitle.fontSize = Mathf.Max(1,
                     Mathf.FloorToInt(cardTitle.fontSize * maxTitleWidth / measuredWidth));
@@ -1409,7 +1488,7 @@ namespace CrazyElevator.Managers
             cardTitle.normal.textColor = MenuColor(new Color(Cream.r, Cream.g, Cream.b, alpha));
             GUI.Label(new Rect(30f * scale, (view.height - 120f * scale) * .5f,
                     view.width - 60f * scale, 120f * scale),
-                "TUTORIAL", cardTitle);
+                "PRACTICE SHIFT", cardTitle);
             cardTitle.fontSize = previousFontSize;
             cardTitle.alignment = previousAlignment;
             cardTitle.normal.textColor = previousTextColor;
@@ -1450,7 +1529,7 @@ namespace CrazyElevator.Managers
             }
             if (tutorialFinalePhase == TutorialFinalePhase.Story)
             {
-                DrawTutorialStoryForView(new Rect(0f, 0f, Screen.width, Screen.height));
+                DrawTutorialStory(new Rect(0f, 0f, Screen.width, Screen.height));
                 return;
             }
 
@@ -1464,7 +1543,15 @@ namespace CrazyElevator.Managers
 
             if (tutorialFinalePhase != TutorialFinalePhase.Countdown) return;
             Panel(new Rect(0f, 0f, Screen.width, Screen.height), Color.black);
-            string countdown = (3 - Mathf.FloorToInt(tutorialFinaleTimer)).ToString();
+            int countdownNumber = Mathf.Max(1, 3 - Mathf.FloorToInt(tutorialFinaleTimer));
+            string countdown = countdownNumber.ToString();
+            // Each number punches in big and settles.
+            float tick = tutorialFinaleTimer - Mathf.Floor(tutorialFinaleTimer);
+            Vector2 countdownCentre = new Vector2(Screen.width * .5f, Screen.height * .47f);
+            Matrix4x4 countdownMatrix = GUI.matrix;
+            GUI.matrix = countdownMatrix * Matrix4x4.TRS(countdownCentre, Quaternion.identity,
+                Vector3.one * Mathf.LerpUnclamped(1.7f, 1f, EaseOutBack01(Mathf.Clamp01(tick / .28f))))
+                * Matrix4x4.Translate(-countdownCentre);
             int previousCountdownFontSize = title.fontSize;
             TextAnchor previousCountdownAlignment = title.alignment;
             Color previousCountdownTextColor = title.normal.textColor;
@@ -1473,6 +1560,7 @@ namespace CrazyElevator.Managers
             title.normal.textColor = MenuColor(Cream);
             GUI.Label(new Rect(0f, Screen.height * .34f, Screen.width, Screen.height * .26f),
                 countdown, title);
+            GUI.matrix = countdownMatrix;
             title.fontSize = previousCountdownFontSize;
             title.alignment = previousCountdownAlignment;
             title.normal.textColor = previousCountdownTextColor;
@@ -1492,17 +1580,34 @@ namespace CrazyElevator.Managers
             var label = new GUIStyle(caption)
                 { fontSize = 17, alignment = TextAnchor.MiddleCenter };
 
+            // Each card swings up into place; the nameplate lands a beat later.
+            float cardIn = CardEaseOutBack(Mathf.Clamp01(roundPassengerTimer / .38f));
+            float plateIn = CardEaseOutBack(Mathf.Clamp01((roundPassengerTimer - .14f) / .34f));
+            Matrix4x4 fitted = GUI.matrix;
+            ScaleCardAround(new Vector2(600f, 316f), Mathf.LerpUnclamped(.86f, 1f, cardIn),
+                Mathf.LerpUnclamped(46f, 0f, cardIn));
+
             Rect display = new Rect(254f, 108f, 692f, 416f);
             MenuPresentation.Plaque(display, brass, brassEdge, 10f);
             MenuPresentation.Fasteners(display, brassEdge);
             Rect opening = new Rect(274f, 128f, 652f, 376f);
             MenuPresentation.Plaque(opening, MenuPresentation.Wall, brassEdge, 4f);
             actor.DrawRoundPassengerDemo(new Rect(282f, 135f, 636f, 357.75f), roundPassengerTimer);
+            GUI.matrix = fitted;
 
             Rect counter = new Rect(449f, 31f, 302f, 39f);
             MenuPresentation.Plaque(counter, MenuPresentation.Teal, ink, 5f);
             DrawLabel(counter, kicker, label, ink);
+            // Progress dots under the counter.
+            for (int dot = 0; dot < roundPassengerKinds.Count; dot++)
+            {
+                float size = dot == roundPassengerIndex ? 14f : 9f;
+                float x = 600f + (dot - (roundPassengerKinds.Count - 1) * .5f) * 22f - size * .5f;
+                MenuPresentation.Plaque(new Rect(x, 79f - size * .5f, size, size),
+                    dot <= roundPassengerIndex ? MenuPresentation.Brass : MenuPresentation.Wall, ink, 2f);
+            }
 
+            ScaleCardAround(new Vector2(600f, 513f), Mathf.LerpUnclamped(.6f, 1f, plateIn), 0f);
             Rect nameplate = new Rect(330f, 482f, 540f, 62f);
             MenuPresentation.Plaque(nameplate, MenuPresentation.Paper, brassEdge, 7f);
             MenuPresentation.Fasteners(nameplate, brassEdge);
@@ -1511,13 +1616,19 @@ namespace CrazyElevator.Managers
                 headingText, heading, ink);
             DrawLabel(new Rect(nameplate.x + 22f, nameplate.y + 33f, nameplate.width - 44f, 22f),
                 summary, label, ink);
+            GUI.matrix = fitted;
 
             if (roundPassengerTimer >= RoundPassengerSkipDelay)
             {
                 Rect confirm = new Rect(481f, 573f, 238f, 48f);
                 Color face = confirm.Contains(Event.current.mousePosition) ? MenuPresentation.Paper : MenuPresentation.Teal;
                 MenuPresentation.Plaque(confirm, face, ink, 5f);
-                DrawLabel(confirm, "NEXT", label, ink);
+                // The button fills up as the card counts down to auto-advance.
+                float fill = Mathf.Clamp01(roundPassengerTimer / RoundPassengerAutoAdvanceSeconds);
+                Panel(new Rect(confirm.x + 6f, confirm.yMax - 10f, (confirm.width - 12f) * fill, 4f),
+                    MenuPresentation.Ink);
+                bool last = roundPassengerIndex >= roundPassengerKinds.Count - 1;
+                DrawLabel(confirm, last ? "LET'S GO!" : "NEXT", label, ink);
                 string key = TutorialUsesKeyboard(actor.Seat) ? (actor.Seat == 1 ? "." : "C") : "A";
                 DrawKeyHint(new Rect(confirm.xMax + 12f, confirm.y, 48f, 48f), key);
                 if (GUI.Button(confirm, GUIContent.none, GUIStyle.none)) AdvanceRoundPassenger();
@@ -1525,34 +1636,20 @@ namespace CrazyElevator.Managers
             GUI.matrix = previousMatrix;
         }
 
-        void DrawTutorialStoryForView(Rect view)
+        static float CardEaseOutBack(float t)
         {
-            Panel(view, new Color(0f, 0f, 0f, .8f));
-            float fadeIn = Mathf.SmoothStep(0f, 1f,
-                Mathf.Clamp01(tutorialFinaleTimer / TutorialStoryFadeSeconds));
-            float fadeOut = Mathf.SmoothStep(0f, 1f,
-                Mathf.Clamp01((TutorialStoryLineSeconds - tutorialFinaleTimer)
-                    / TutorialStoryFadeSeconds));
-            float alpha = Mathf.Min(fadeIn, fadeOut);
-            Matrix4x4 previousMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.Translate(new Vector3(view.x, view.y, 0f));
-            int previousFontSize = cardTitle.fontSize;
-            TextAnchor previousAlignment = cardTitle.alignment;
-            bool previousWordWrap = cardTitle.wordWrap;
-            Color previousTextColor = cardTitle.normal.textColor;
-            cardTitle.fontSize = Mathf.Clamp(Mathf.RoundToInt(view.width * .072f), 26, 58);
-            cardTitle.alignment = TextAnchor.MiddleCenter;
-            cardTitle.wordWrap = true;
-            cardTitle.normal.textColor = MenuColor(new Color(Cream.r, Cream.g, Cream.b, alpha));
-            float slideIn = Mathf.Lerp(30f, 0f, fadeIn);
-            float slideOut = Mathf.Lerp(-30f, 0f, fadeOut);
-            GUI.Label(new Rect(24f, view.height * .34f + slideIn + slideOut,
-                view.width - 48f, view.height * .34f), TutorialStoryLines[tutorialStoryIndex], cardTitle);
-            cardTitle.fontSize = previousFontSize;
-            cardTitle.alignment = previousAlignment;
-            cardTitle.wordWrap = previousWordWrap;
-            cardTitle.normal.textColor = previousTextColor;
-            GUI.matrix = previousMatrix;
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
         }
+
+        // Scale (and drop) the following GUI around a point given in fitted card space.
+        static void ScaleCardAround(Vector2 pivot, float scale, float drop)
+        {
+            if (Mathf.Abs(drop) > .01f)
+                GUI.matrix = GUI.matrix * Matrix4x4.Translate(new Vector3(0f, drop, 0f));
+            GUIUtility.ScaleAroundPivot(Vector2.one * scale, GUI.matrix.MultiplyPoint3x4(pivot));
+        }
+
     }
 }

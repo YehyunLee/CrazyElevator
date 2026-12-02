@@ -163,6 +163,7 @@ namespace CrazyElevator.Managers
         public void ShowGameplayStartCue()
         {
             gameplayStartCueTime = GameplayStartCueSeconds;
+            SfxManager.Instance?.PlayRoundStart();
         }
 
         public void RequestAbilityIntro(ElevatorManager actor, string kind)

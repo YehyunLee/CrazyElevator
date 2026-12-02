@@ -21,7 +21,7 @@ Material:
   stringTagMap: {}
   disabledShaderPasses:
   - MOTIONVECTORS
-  m_LockedProperties:
+  m_LockedProperties: 
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
@@ -70,6 +70,7 @@ Material:
     - _DstBlend: 0
     - _DstBlendAlpha: 0
     - _GlossinessSource: 0
+    - _KeepPatternScale: 0
     - _PatternMode: 0
     - _PatternScale: 4.5
     - _PatternStrength: 0
@@ -79,6 +80,7 @@ Material:
     - _Shininess: 0
     - _Smoothness: 0.12
     - _SmoothnessSource: 0
+    - _SoftLighting: 0
     - _SpecSource: 0
     - _SpecularHighlights: 0
     - _SrcBlend: 1
@@ -89,12 +91,12 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.96862745, g: 0.9607843, b: 0.92156863, a: 1}
+    - _BaseColor: {r: 0.9686274, g: 0.96078426, b: 0.92156863, a: 1}
     - _Color: {r: 0.9686274, g: 0.96078426, b: 0.92156863, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
-    - _PatternColor: {r: 0.353098, g: 0.36784312, b: 0.39639214, a: 1}
+    - _PatternColor: {r: 0.353098, g: 0.3678431, b: 0.39639214, a: 1}
     - _SpecColor: {r: 0.5, g: 0.5, b: 0.5, a: 0.12}
-    - _StripeColor: {r: 0.96862745, g: 0.9607843, b: 0.92156863, a: 1}
+    - _StripeColor: {r: 0.9686274, g: 0.96078426, b: 0.92156863, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
 --- !u!114 &7687545210395553946
@@ -107,6 +109,6 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: d0353a89b1f911e48b9e16bdc9f2e058, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Editor::UnityEditor.Rendering.Universal.AssetVersion
   version: 10

@@ -25,7 +25,7 @@ namespace CrazyElevator.Managers
         static readonly Color UiBlack = new Color32(9, 11, 16, 255);
         static readonly Color UiWhite = new Color32(255, 252, 241, 255);
         const float ActionFeedbackSeconds = 1.2f;
-        const float GameplayBoostHintWidth = 220f;
+        float GameplayBoostHintWidth => Match != null && Match.SharedShaftView ? 164f : 220f;
         string actionFeedbackText;
         float actionFeedbackAt = -100f;
         bool actionFeedbackPositive, actionFeedbackEmphasized;
@@ -722,22 +722,7 @@ namespace CrazyElevator.Managers
                 scale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
                 offsetX = (Screen.width - 1440 * scale) / 2; offsetY = (Screen.height - 900 * scale) / 2;
                 GUI.matrix = Matrix4x4.identity;
-                if (introTime < IntroRevealStart)
-                {
-                    Panel(new Rect(0, 0, Screen.width, Screen.height), Color.black);
-                }
-                else
-                {
-                    // Mask only the two moving halves. The centre is deliberately
-                    // left undrawn so the live 3D elevator is actually revealed.
-                    float reveal = EaseOut(Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration));
-                    float curtainWidth = Screen.width * .5f * (1 - reveal);
-                    Panel(new Rect(0, 0, curtainWidth, Screen.height), Color.black);
-                    Panel(new Rect(Screen.width - curtainWidth, 0, curtainWidth, Screen.height), Color.black);
-                    float edgeAlpha = 1f - Mathf.Clamp01(reveal * .85f);
-                    Panel(new Rect(curtainWidth - 6, 0, 6, Screen.height), new Color(Cream.r, Cream.g, Cream.b, edgeAlpha));
-                    Panel(new Rect(Screen.width - curtainWidth, 0, 6, Screen.height), new Color(Cream.r, Cream.g, Cream.b, edgeAlpha));
-                }
+                DrawIntroBackground();
                 GUI.matrix = Matrix4x4.TRS(new Vector3(offsetX, offsetY, 0), Quaternion.identity, Vector3.one * scale);
                 IntroOverlay();
                 GUI.matrix = Matrix4x4.identity;
@@ -771,6 +756,8 @@ namespace CrazyElevator.Managers
                 DrawTravelView();
                 DrawHazardImpactFlash(new Rect(0f, 0f, Screen.width, Screen.height));
                 DrawUnderwaterFlood(new Rect(0f, 0f, Screen.width, Screen.height));
+                if (Match == null && ShaftOverviewOnScreen)
+                    DrawCarFlood(exteriorCamera, new Rect(0f, 0f, Screen.width, Screen.height));
                 float hudScale = extendedInterior ? SoloHudScale : 1f;
                 GUI.matrix = Matrix4x4.Scale(Vector3.one * hudScale);
                 if (!MenuManager.TutorialActive)
@@ -801,23 +788,84 @@ namespace CrazyElevator.Managers
             GUI.color = previous;
         }
 
+        // How high the water is (0..~.24 of the view): a surge after a leak, plus a
+        // steady level while the car rusts underwater without a Handyman.
+        float UnderwaterFloodHeight
+        {
+            get
+            {
+                if (underwaterFloodTime <= 0f && underwaterFloodLevel <= .001f) return 0f;
+                const float duration = 2.6f;
+                float elapsed = duration - underwaterFloodTime;
+                float rise = Mathf.Clamp01(elapsed / .75f);
+                float settle = Mathf.Clamp01((elapsed - .75f) / .55f);
+                float drain = Mathf.Clamp01((elapsed - 1.3f) / 1.3f);
+                float surge = Mathf.Lerp(.035f, .235f, rise);
+                surge = Mathf.Lerp(surge, .18f, settle);
+                surge = Mathf.Lerp(surge, 0f, drain);
+                return underwaterFloodTime > 0f ? Mathf.Max(underwaterFloodLevel, surge) : underwaterFloodLevel;
+            }
+        }
+
+        // The shaft overview shows every car at once, so water fills the flooding
+        // car itself instead of tinting a screen pane.
+        bool ShaftOverviewOnScreen => Match != null ? Match.SharedShaftView
+            : UsesShaftOverview && exteriorCamera != null && exteriorCamera.enabled;
+
+        internal void DrawCarFlood(Camera camera, Rect view)
+        {
+            if (Event.current.type != EventType.Repaint || camera == null || exteriorCar == null) return;
+            float height = UnderwaterFloodHeight;
+            if (height <= .001f) return;
+            Vector3 centre = exteriorCar.TransformPoint(exteriorCollisionCenterOffset);
+            var bounds = new Bounds(centre, new Vector3(exteriorCollisionHalfSize.x * 2f, exteriorCollisionHalfSize.y * 2f, .1f));
+            if (!TryProjectBounds(camera, bounds, out Rect car) || !car.Overlaps(view)) return;
+            car = Rect.MinMaxRect(car.xMin + car.width * .06f, car.yMin + car.height * .05f,
+                car.xMax - car.width * .06f, car.yMax - car.height * .02f);
+            // The surge (~.24) fills most of the cabin; the rust level sits around the knees.
+            float fill = Mathf.Clamp01(height * 3.4f) * .88f;
+            float fade = Mathf.Clamp01(height / .035f);
+            float clock = Time.unscaledTime;
+            float wave = Mathf.Sin(clock * 4.5f) * car.height * .02f;
+            float waterTop = car.yMax - car.height * fill + wave;
+            Color old = GUI.color;
+            GUI.color = new Color(.08f, .72f, .82f, .55f * fade);
+            GUI.DrawTexture(Rect.MinMaxRect(car.xMin, waterTop, car.xMax, car.yMax), Texture2D.whiteTexture);
+            // Wave crests along the waterline.
+            GUI.color = new Color(.62f, .95f, .91f, .8f * fade);
+            const int crests = 8;
+            float crestWidth = car.width / crests;
+            float crestHeight = Mathf.Max(2f, car.height * .025f);
+            for (int i = 0; i < crests; i++)
+            {
+                float crest = Mathf.Sin(i * 1.3f + clock * 6f) * car.height * .015f;
+                GUI.DrawTexture(new Rect(car.xMin + i * crestWidth, waterTop + crest - crestHeight * .5f,
+                    crestWidth * .7f, crestHeight), Texture2D.whiteTexture);
+            }
+            // Bubbles rise through the water.
+            float waterDepth = car.yMax - waterTop;
+            if (waterDepth > 8f)
+                for (int i = 0; i < 5; i++)
+                {
+                    float rise = Mathf.Repeat(clock * (.45f + i * .07f) + i * .23f, 1f);
+                    float size = Mathf.Max(3f, car.width * (.035f + .015f * (i % 3)));
+                    float x = car.xMin + car.width * (.15f + .17f * i) + Mathf.Sin(clock * 3f + i) * size * .5f;
+                    float y = car.yMax - rise * waterDepth;
+                    GUI.color = new Color(.85f, 1f, 1f, .7f * fade * (1f - rise));
+                    GUI.DrawTexture(new Rect(x, y, size, size), Texture2D.whiteTexture, ScaleMode.StretchToFill,
+                        true, 0f, GUI.color, 0f, size * .5f);
+                }
+            GUI.color = old;
+        }
+
         void DrawUnderwaterFlood(Rect view)
         {
-            if (!extendedInterior || (underwaterFloodTime <= 0f && underwaterFloodLevel <= .001f) || view.width < 2f || view.height < 2f)
-                return;
+            if (!extendedInterior || view.width < 2f || view.height < 2f || ShaftOverviewOnScreen) return;
+            float height = UnderwaterFloodHeight;
+            if (height <= .001f) return;
 
             float blendOut = 1f - Mathf.Clamp01(cameraViewBlend);
             if (blendOut <= .01f) return;
-
-            const float duration = 2.6f;
-            float elapsed = duration - underwaterFloodTime;
-            float rise = Mathf.Clamp01(elapsed / .75f);
-            float settle = Mathf.Clamp01((elapsed - .75f) / .55f);
-            float drain = Mathf.Clamp01((elapsed - 1.3f) / 1.3f);
-            float surge = Mathf.Lerp(.035f, .235f, rise);
-            surge = Mathf.Lerp(surge, .18f, settle);
-            surge = Mathf.Lerp(surge, 0f, drain);
-            float height = Mathf.Max(underwaterFloodLevel, surge);
             float fade = Mathf.Clamp01(height / .035f);
             float wave = Mathf.Sin(Time.unscaledTime * 4.5f) * view.height * .008f;
             float waterTop = view.height * (1f - height) + wave;
@@ -837,6 +885,13 @@ namespace CrazyElevator.Managers
             GUI.color = old;
         }
 
+        static float EaseOutBack(float t)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float u = t - 1f;
+            return 1f + c3 * u * u * u + c1 * u * u;
+        }
+
         void DrawNoTutorialCountdown()
         {
             GameTypography.ApplyToSkin(GUI.skin);
@@ -851,7 +906,16 @@ namespace CrazyElevator.Managers
             var progress = GameManager.Instance;
             string roundLabel = "ROUND " + (progress != null ? progress.RoundNumber : 1);
             string worldName = progress != null ? progress.ActiveDimensionName : "OFFICE";
-            string countdown = (3 - Mathf.FloorToInt(countdownTime)).ToString();
+            // 3, 2, 1, then the board flies away: never a "0" while the round theme starts.
+            int number = 3 - Mathf.FloorToInt(countdownTime);
+            float tick = countdownTime - Mathf.Floor(countdownTime);
+            float leave = number <= 0 ? Mathf.Clamp01((countdownTime - 3f) / .22f) : 0f;
+            float arrive = Mathf.Clamp01(countdownTime / .3f);
+            float boardScale = Mathf.LerpUnclamped(.82f, 1f, EaseOutBack(arrive)) * (1f - .25f * leave);
+            Color previousGuiColor = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, 1f - leave);
+            // ScaleAroundPivot takes a screen-space pivot, so map it through the fitted matrix.
+            GUIUtility.ScaleAroundPivot(Vector2.one * boardScale, GUI.matrix.MultiplyPoint3x4(new Vector3(600f, 315f, 0f)));
             Color accent = WorldAccent(round != null ? round.Floor : 0);
             Color edge = Color.Lerp(accent, MenuPresentation.Ink, .58f);
             Rect board = new Rect(357f, 94f, 486f, 442f);
@@ -870,9 +934,29 @@ namespace CrazyElevator.Managers
             Rect display = new Rect(479f, 262f, 242f, 234f);
             MenuPresentation.Plaque(display, MenuPresentation.Wall, edge, 6f);
             MenuPresentation.Fasteners(display, MenuPresentation.Brass);
-            centered.fontSize = 144;
-            centered.normal.textColor = MenuPresentation.DisplayColor(MenuPresentation.Paper);
-            GUI.Label(display, countdown, centered);
+            // A ring of three pips drains with the count.
+            for (int pip = 0; pip < 3; pip++)
+            {
+                bool lit = pip < Mathf.Max(0, number);
+                Rect dot = new Rect(560f + pip * 32f, 505f, 18f, 18f);
+                MenuPresentation.Plaque(dot, lit ? accent : MenuPresentation.Wall, edge, 3f);
+            }
+            if (number > 0)
+            {
+                // Each number punches in big, then settles; the last second turns warm.
+                float pop = EaseOutBack(Mathf.Clamp01(tick / .28f));
+                float digitScale = Mathf.LerpUnclamped(1.7f, 1f, pop);
+                Matrix4x4 boardMatrix = GUI.matrix;
+                GUIUtility.ScaleAroundPivot(Vector2.one * digitScale, GUI.matrix.MultiplyPoint3x4(display.center));
+                centered.fontSize = 144;
+                Color digit = number == 1 ? Color.Lerp(MenuPresentation.Paper, MenuPresentation.Coral, .55f)
+                    : MenuPresentation.Paper;
+                digit.a = Mathf.Clamp01(tick / .08f);
+                centered.normal.textColor = MenuPresentation.DisplayColor(digit);
+                GUI.Label(display, number.ToString(), centered);
+                GUI.matrix = boardMatrix;
+            }
+            GUI.color = previousGuiColor;
 
             GUI.matrix = previousMatrix;
             GUI.depth = previousDepth;
@@ -885,6 +969,7 @@ namespace CrazyElevator.Managers
             Styles();
             if (IsNpc)
             {
+                if (Match.SharedShaftView) DrawSpeedLines();
                 Rect npcView = Match.ViewRect(Seat);
                 DrawHazardImpactFlash(npcView);
                 Matrix4x4 npcMatrix = GUI.matrix;
@@ -1043,6 +1128,8 @@ namespace CrazyElevator.Managers
             float height = (actionFeedbackEmphasized ? 56f : 44f) * scale;
             // Clear the match collision banner and any passenger introduction card.
             float minimumY = (activeEncounterCard != null ? 260f : 154f) * scale;
+            if (Match != null)
+                minimumY = Mathf.Max(minimumY, Match.SharedShaftHudBottom + 54f - Match.ViewRect(Seat).y);
             float y = Mathf.Clamp(Mathf.Max(minimumY, viewHeight * .18f) + (1f - entrance) * 12f * scale,
                 0f, Mathf.Max(0f, viewHeight - height - 8f));
             Rect cue = new Rect((viewWidth - width) * .5f, y, width, height);
@@ -1159,8 +1246,50 @@ namespace CrazyElevator.Managers
             float introScale = Mathf.Min(Screen.width / 1440f, Screen.height / 900f);
             float introX = (Screen.width - 1440f * introScale) * .5f;
             float introY = (Screen.height - 900f * introScale) * .5f;
+            // The match draws the same full-screen title sequence, so the 3D scene
+            // never shows behind the logo.
+            GUI.matrix = Matrix4x4.identity;
+            DrawIntroBackground();
             GUI.matrix = Matrix4x4.TRS(new Vector3(introX, introY, 0), Quaternion.identity, Vector3.one * introScale);
             IntroOverlay();
+        }
+
+        // A stylised 2D stage for the title: deep purple with slowly turning
+        // sunburst rays. It fades out quickly once the logo has left.
+        void DrawIntroBackground()
+        {
+            float reveal = Mathf.Clamp01((introTime - IntroRevealStart) / IntroRevealDuration);
+            if (reveal >= 1f) return;
+            float alpha = 1f - Mathf.SmoothStep(0f, 1f, reveal);
+            float w = Screen.width, h = Screen.height;
+            Color previous = GUI.color;
+            Matrix4x4 previousMatrix = GUI.matrix;
+            GUI.color = new Color(1f, 1f, 1f, alpha);
+            Panel(new Rect(0f, 0f, w, h), new Color32(36, 26, 52, 255));
+            // Rays from the logo's landing spot.
+            Vector2 centre = new Vector2(w * .5f, h * .4f);
+            float length = Mathf.Sqrt(w * w + h * h);
+            float spin = introTime * 9f;
+            for (int i = 0; i < 16; i++)
+            {
+                GUI.matrix = previousMatrix * Matrix4x4.TRS(centre, Quaternion.Euler(0f, 0f, spin + i * 22.5f), Vector3.one)
+                    * Matrix4x4.Translate(-centre);
+                // Each ray is a long thin wedge drawn as a widening stack of strips.
+                for (int strip = 0; strip < 6; strip++)
+                {
+                    float from = length * strip / 6f, width = 6f + strip * 26f;
+                    Panel(new Rect(centre.x + from, centre.y - width * .5f, length / 6f + 1f, width),
+                        new Color(.31f, .22f, .43f, .55f));
+                }
+            }
+            GUI.matrix = previousMatrix;
+            // A soft glow behind the logo and a vignette at the edges.
+            float glow = Mathf.Min(w, h) * .55f;
+            GUI.DrawTexture(new Rect(centre.x - glow, centre.y - glow, glow * 2f, glow * 2f), Texture2D.whiteTexture,
+                ScaleMode.StretchToFill, true, 0f, MenuPresentation.DisplayColor(new Color(1f, .78f, .45f, .08f * alpha)), 0f, glow);
+            Panel(new Rect(0f, 0f, w, h * .06f), new Color(0f, 0f, 0f, .25f));
+            Panel(new Rect(0f, h * .94f, w, h * .06f), new Color(0f, 0f, 0f, .25f));
+            GUI.color = previous;
         }
 
         // A single compact strip keeps essential information readable without
@@ -1232,13 +1361,6 @@ namespace CrazyElevator.Managers
             float uiScale = MenuPresentation.GameplayHudScale(view.width, view.height);
             Rect badgeArea = Rect.MinMaxRect(0f, 88f * uiScale, view.width, view.height - 68f * uiScale);
             passengerBadgeObstacles.Clear();
-            if (ShowBoardingDoorHints)
-                for (int slot = 0; slot < 3; slot++)
-                {
-                    BoardingDoor door = BoardingDoorAtScreenSlot(slot);
-                    if (ShowDoorHint(door)) passengerBadgeObstacles.Add(BoardingDoorHintRect(door, slot));
-                }
-
             foreach (Rider rider in round.Riders)
             {
                 if (!IsVisibleSpeaker(rider)) continue;
@@ -1375,6 +1497,14 @@ namespace CrazyElevator.Managers
                 case "MUSHROOM": return "MUSHROOM";
                 case "ASTRONAUT": return "ASTRONAUT";
                 case "ALIEN": return "ALIEN";
+                case "OCTOPUS": return "OCTOPUS";
+                case "THIEF": return "THIEF";
+                case "COMET": return "COMET";
+                case "COFFEE": return "COFFEE";
+                case "BUBBLER": return "BUBBLER";
+                case "CUPID": return "CUPID";
+                case "ROBOT": return "ROBOT";
+                case "POPSTAR": return "POPSTAR";
             }
             if (rider.HasFeature(PassengerFeature.SpeedSlow)) return "ELDERLY";
             if (rider.HasFeature(PassengerFeature.CryingBaby)) return "PREGNANT";
@@ -1404,6 +1534,14 @@ namespace CrazyElevator.Managers
                 case "MUSHROOM": return new Color32(255, 127, 122, 255);
                 case "ASTRONAUT": return new Color32(137, 191, 255, 255);
                 case "ALIEN": return new Color32(90, 235, 208, 255);
+                case "OCTOPUS": return new Color32(176, 110, 235, 255);
+                case "THIEF": return new Color32(255, 200, 70, 255);
+                case "COMET": return new Color32(255, 222, 90, 255);
+                case "COFFEE": return new Color32(214, 160, 110, 255);
+                case "BUBBLER": return new Color32(140, 215, 255, 255);
+                case "CUPID": return new Color32(255, 130, 190, 255);
+                case "ROBOT": return new Color32(170, 190, 215, 255);
+                case "POPSTAR": return new Color32(255, 110, 220, 255);
             }
             if (rider.HasFeature(PassengerFeature.SpeedSlow)) return new Color32(255, 66, 65, 255);
             if (rider.HasFeature(PassengerFeature.CryingBaby)) return new Color32(255, 128, 34, 255);
@@ -1446,7 +1584,9 @@ namespace CrazyElevator.Managers
             float top = (Match != null ? 118f : 86f) * uiScale;
             float height = (ManifestHeaderHeight + riderCount * ManifestRowHeight
                 - ManifestRowGap + ManifestInset + ManifestShadow) * uiScale;
-            return new Rect(view.xMax - width - 12f * uiScale, view.y + top, width, height);
+            bool left = Match != null && Match.SharedShaftView && Seat == 0;
+            float x = left ? view.x + 12f * uiScale : view.xMax - width - 12f * uiScale;
+            return new Rect(x, view.y + top, width, height);
         }
 
         Rect PassengerListRect()
@@ -1639,10 +1779,12 @@ namespace CrazyElevator.Managers
                     float moveWidth = 76f * scale;
                     float boostHintWidth = GameplayBoostHintWidth * scale;
                     float bottom = ViewHeight - margin - height;
-                    stop = new Rect(ViewWidth - margin - stopWidth, bottom, stopWidth, height);
-                    down = new Rect(stop.x - gap * 2f - boostHintWidth - moveWidth,
-                        bottom, moveWidth, height);
-                    up = new Rect(down.x - gap - moveWidth, bottom, moveWidth, height);
+                    bool left = Match != null && Match.SharedShaftView && Seat == 0;
+                    float stopX = left ? margin + boostHintWidth + gap : ViewWidth - margin - stopWidth;
+                    stop = new Rect(stopX, bottom, stopWidth, height);
+                    float downX = left ? stop.xMax + gap : stop.x - gap * 2f - boostHintWidth - moveWidth;
+                    down = new Rect(downX, bottom, moveWidth, height);
+                    up = new Rect(left ? down.xMax + gap : down.x - gap - moveWidth, bottom, moveWidth, height);
                     return;
                 }
                 float y = ViewHeight - margin - height * 3 - gap * 2;
@@ -1654,10 +1796,10 @@ namespace CrazyElevator.Managers
             {
                 bool showRepair = !FriendlyInterior && repairedFor <= 0 && !HasHandyman;
                 bool showKickout = HasSelectedBoardedPassenger;
-                int rows = 1 + (showKickout ? 1 : 0) + (showRepair ? 1 : 0);
+                int rows = (showKickout ? 1 : 0) + (showRepair ? 1 : 0);
+                if (rows == 0) return;
                 float y = ViewHeight - margin - height * rows - gap * (rows - 1);
-                close = new Rect(x, y, width, height);
-                int row = 1;
+                int row = 0;
                 if (showKickout)
                 {
                     kickout = new Rect(x, y + (height + gap) * row, width, height);
@@ -1671,88 +1813,17 @@ namespace CrazyElevator.Managers
         {
             if (MenuManager.TryGetTutorialStopFloor(this, out _)) return;
             if (!extendedInterior || IsNpc) return;
-            DrawBoardingDoorCue();
-            GetMouseControlRects(out _, out _, out var stop, out var close, out var kickout, out var repair);
+            GetMouseControlRects(out _, out _, out var stop, out _, out var kickout, out var repair);
             if (phase == Phase.Moving)
             {
-                bool practice = MenuManager.TutorialActive;
-                DrawMouseControl(stop, (practice ? "STOP AT F" : "STOP F") + ElevatorRound.FloorNumber(GlideStopFloor()),
-                    MenuPresentation.Brass, GameplayConfirmKey);
                 float scale = MenuPresentation.GameplayHudScale(ViewWidth, ViewHeight);
                 float gap = 6f * scale;
                 float hintWidth = GameplayBoostHintWidth * scale;
                 Rect boostHint = new Rect(stop.x - gap - hintWidth, stop.y, hintWidth, stop.height);
                 DrawGameplayBoostHint(boostHint);
             }
-            DrawMouseControl(close, "CLOSE & GO", MenuPresentation.Brass, GameplayCloseKey);
             DrawMouseControl(kickout, "KICK OUT", MenuPresentation.Coral, GameplayKickoutKey);
             DrawMouseControl(repair, "HOLD TO REPAIR", MenuPresentation.Teal, GameplayRepairKey);
-        }
-
-        bool ReadDoorClick(InputManager.SeatInput input)
-        {
-            if (!input.PointerPressed || draggedRider != null || IsOverMouseControl(input.Pointer, false)
-                || !TryPickBoardingDoor(input.Pointer, out BoardingDoor door)) return false;
-            OpenBoardingDoor(door);
-            return true;
-        }
-
-        void DrawBoardingDoorCue()
-        {
-            if (!ShowBoardingDoorHints) return;
-            for (int slot = 0; slot < 3; slot++)
-            {
-                BoardingDoor door = BoardingDoorAtScreenSlot(slot);
-                if (!ShowDoorHint(door)) continue;
-                string direction = GameplayUsesWasd
-                    ? (slot == 0 ? "A" : slot == 1 ? "W" : "D")
-                    : (slot == 0 ? "←" : slot == 1 ? "↑" : "→");
-                DrawGameplayKeyHint(BoardingDoorHintRect(door, slot), direction,
-                    MenuPresentation.Teal, boardingDoorOpen[(int)door]);
-            }
-        }
-
-        bool ShowBoardingDoorHints => !IsNpc && phase == Phase.Boarding
-            && !round.Finished && !paused && selectedRider == null;
-
-        bool ShowDoorHint(BoardingDoor door)
-        {
-            if (MenuManager.TutorialActive) return true;
-            if (boardingDoorOpen[(int)door]) return false;
-            foreach (Rider rider in round.Riders)
-                if (round.IsOffered(rider) && CanBoardThroughDoor(rider, door)) return true;
-            return false;
-        }
-
-        // Screen-relative left / up / right open the corresponding door,
-        // even when the cabin is viewed from the opposite side.
-        Rect BoardingDoorHintRect(BoardingDoor door, int slot)
-        {
-            Vector3 anchor = BoardingDoorThreshold(door);
-            anchor.y = 3.35f;
-            Vector3 point = eye.WorldToScreenPoint(stage.TransformPoint(anchor));
-            Vector2 cursor;
-            if (point.z > 0f)
-            {
-                cursor = new Vector2(point.x, Screen.height - point.y);
-                if (Match != null) cursor -= Match.ViewRect(Seat).position;
-            }
-            else
-            {
-                // A doorway behind the camera still needs a selectable hint.
-                cursor = new Vector2(ViewWidth * (slot == 0 ? .1f : slot == 1 ? .5f : .9f),
-                    ViewHeight * .5f);
-            }
-            float size = 38f * MenuPresentation.GameplayHudScale(ViewWidth, ViewHeight);
-            float inset = size * 1.15f;
-            // Side doorways may be partially offscreen. Keep their direction
-            // hints visible at the corresponding edge of this player's pane.
-            float minX = slot == 0 ? inset : slot == 1 ? ViewWidth * .36f : ViewWidth * .70f;
-            float maxX = slot == 0 ? ViewWidth * .30f : slot == 1 ? ViewWidth * .64f : ViewWidth - inset;
-            cursor.x = Mathf.Clamp(cursor.x, minX, maxX);
-            cursor.y = Mathf.Clamp(cursor.y, 70f + size, ViewHeight - size * 2f);
-
-            return new Rect(cursor.x - size * .5f, cursor.y - size, size, size);
         }
 
         void DrawMouseControl(Rect rect, string text, Color accent, string key)
@@ -1813,13 +1884,11 @@ namespace CrazyElevator.Managers
         string GameplayConfirmKey => GameplayUsesKeyboard ? (Seat == 1 ? "." : "C") : "A";
         string GameplayHorizontalKeys => GameplayUsesWasd ? "A/D" : "←/→";
         string GameplayVerticalKeys => GameplayUsesWasd ? "W/S" : "↑/↓";
-        string GameplayDoorKeys => GameplayUsesWasd ? "A/W/D" : "←/↑/→";
         string GameplayUpKey => GameplayUsesWasd ? "W" : "↑";
         string GameplayDownKey => GameplayUsesWasd ? "S" : "↓";
-        string GameplayCloseKey => GameplayConfirmKey;
         string GameplayKickoutKey => GameplayUsesKeyboard ? (Seat == 1 ? "," : "I") : "B";
         string GameplayRepairKey => GameplayUsesKeyboard ? (Seat == 1 ? ";" : "R") : "RB";
-        string GameplayBoostKey => GameplayUsesKeyboard ? (Seat == 1 ? "RIGHT SHIFT" : "SHIFT") : "LB";
+        string GameplayBoostKey => GameplayUsesKeyboard ? (Seat == 1 ? "RIGHT SHIFT" : "SHIFT") : "A";
 
         void DrawGameplayKeyHint(Rect rect, string key)
         {
@@ -1858,7 +1927,9 @@ namespace CrazyElevator.Managers
             MenuPresentation.HudPlate(rect, MenuPresentation.Teal);
             if (GameplayUsesKeyboard)
             {
-                DrawGameplayTextHint(rect, "Hold " + GameplayBoostKey + " to speed up");
+                bool shared = Match != null && Match.SharedShaftView;
+                DrawGameplayTextHint(rect, shared ? "Hold " + (Seat == 0 ? "SHIFT" : "R SHIFT") + " · Boost"
+                    : "Hold " + GameplayBoostKey + " to speed up");
                 return;
             }
 
@@ -1895,8 +1966,10 @@ namespace CrazyElevator.Managers
             x += holdRect.width + gap;
 
             var iconRect = new Rect(x, rect.center.y - iconHeight * .5f, iconWidth, iconHeight);
-            DrawGameplayBumperIcon(iconRect);
-            MenuPresentation.Label(iconRect, new GUIContent("LB"), buttonStyle, MenuPresentation.Paper);
+            // The A face button: a round icon.
+            DrawGameplayBumperIcon(new Rect(iconRect.center.x - iconRect.height * .5f, iconRect.y,
+                iconRect.height, iconRect.height));
+            MenuPresentation.Label(iconRect, new GUIContent("A"), buttonStyle, MenuPresentation.Paper);
             x += iconWidth + gap;
 
             var speedRect = new Rect(x, rect.y, speedWidth + 2f, rect.height);
@@ -2010,11 +2083,57 @@ namespace CrazyElevator.Managers
             Label(new Rect(x + 12, 80, 222, 24), "SCORE  " + HudScore + "  |  HAPPY  " + round.Happy, small);
         }
 
-        // Animate the opening title.
+        // Animate the opening title: the lift mark drops in and CRAZY stamps on.
         void IntroOverlay()
+        {
+            // Impact at 1.12 s: a short screen shake and dust bursting from the logo.
+            float impact = introTime >= 1.12f ? Mathf.Exp(-(introTime - 1.12f) * 9f) : 0f;
+            Matrix4x4 shakeBase = GUI.matrix;
+            if (impact > .01f)
+                GUI.matrix = shakeBase * Matrix4x4.Translate(new Vector3(
+                    Mathf.Sin(introTime * 90f) * 14f * impact, Mathf.Cos(introTime * 70f) * 10f * impact, 0f));
+            DrawIntroLogo();
+            GUI.matrix = shakeBase;
+        }
+
+        void DrawIntroLogo()
         {
             float logoProgress = EaseOut(Mathf.Clamp01((introTime - .18f) / 1.05f));
             float logoY = Mathf.Lerp(-150, 328, logoProgress);
+            float exit = Mathf.Clamp01((introTime - 2.48f) / .57f);
+            if (introTime >= 1.12f && exit < 1f)
+            {
+                // Dust puffs from the smash, drifting out and fading.
+                float age = introTime - 1.12f;
+                for (int i = 0; i < 10; i++)
+                {
+                    float angle = (i / 10f) * Mathf.PI + .15f;
+                    float travel = 90f + 220f * (1f - Mathf.Exp(-age * 4f));
+                    float size = Mathf.Max(0f, 46f - age * 30f) * (1f - exit);
+                    if (size <= 1f) continue;
+                    Vector2 p = new Vector2(720f + Mathf.Cos(angle) * travel * (i % 2 == 0 ? 1f : -1f),
+                        logoY + 70f - Mathf.Sin(angle) * 30f + age * 20f);
+                    GUI.DrawTexture(new Rect(p.x - size * .5f, p.y - size * .5f, size, size), Texture2D.whiteTexture,
+                        ScaleMode.StretchToFill, true, 0f, MenuPresentation.DisplayColor(new Color(1f, .95f, .86f, .5f * (1f - age / 1.4f))),
+                        0f, size * .5f);
+                }
+                // ELEVATOR pops in letter by letter under the mark.
+                const string word = "ELEVATOR";
+                var letters = new GUIStyle(stampWord) { fontSize = 58 };
+                for (int i = 0; i < word.Length; i++)
+                {
+                    float pop = Mathf.Clamp01((introTime - 1.32f - i * .055f) / .18f);
+                    if (pop <= 0f) continue;
+                    float lift = (1f - pop) * 36f;
+                    Rect letter = new Rect(720f + (i - 3.5f) * 54f - 30f, logoY + 84f - lift, 60f, 72f);
+                    Color previousColour = GUI.color;
+                    GUI.color = new Color(0f, 0f, 0f, .4f * pop * (1f - exit));
+                    GUI.Label(new Rect(letter.x + 4f, letter.y + 5f, letter.width, letter.height), word[i].ToString(), letters);
+                    GUI.color = new Color(1f, .78f, .3f, pop * (1f - exit));
+                    GUI.Label(letter, word[i].ToString(), letters);
+                    GUI.color = previousColour;
+                }
+            }
             float stampProgress = Mathf.Clamp01((introTime - 1.12f) / .24f);
             float wordAlpha = Mathf.Clamp01((introTime - 1.12f) / .18f);
             float fade = 1 - Mathf.Clamp01((introTime - 2.48f) / .57f);
