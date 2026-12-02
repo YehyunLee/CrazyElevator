@@ -576,6 +576,11 @@ namespace CrazyElevator.Managers
         public static bool TutorialAllowsAutoDeparture(ElevatorManager actor)
             => TutorialActorOnCard(actor, 1);
 
+        // Riders board and leave on their own in the tutorial, so the drop-off tag only
+        // shows on the lessons where the player has to stop at the rider's floor.
+        public static bool TutorialShowsDropoff(ElevatorManager actor)
+            => TutorialActorOnCard(actor, 5, 6);
+
         static bool TutorialActorOnCard(ElevatorManager actor, int firstStep, int secondStep = -1)
         {
             if (!TutorialActive) return true;

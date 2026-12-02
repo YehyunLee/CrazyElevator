@@ -1661,7 +1661,8 @@ namespace CrazyElevator.Match
 
             foreach (SharedRider rider in player.MatchRound.DuelPickups)
             {
-                if (rider.Boarded || rider.Resolved
+                // Boarding is automatic in the tutorial: no pickup tags there.
+                if (MenuManager.TutorialActive || rider.Boarded || rider.Resolved
                     || !player.TryGetWaitingPassengerWorldPosition(rider, out Vector3 worldPosition))
                     continue;
                 if (!TryProjectMapPoint(camera, view, worldPosition + Vector3.up * 2.35f, out Vector2 position))
@@ -1674,8 +1675,8 @@ namespace CrazyElevator.Match
                 DrawPickupMarker(camera, view, rider, worldPosition, position, scale);
             }
 
-            SharedRider firstDrop = player.NearestDelivery();
-            SharedRider secondDrop = Rival.NearestDelivery();
+            SharedRider firstDrop = MenuManager.TutorialShowsDropoff(player) ? player.NearestDelivery() : null;
+            SharedRider secondDrop = MenuManager.TutorialShowsDropoff(Rival) ? Rival.NearestDelivery() : null;
             bool sharedDrop = firstDrop != null && secondDrop != null && firstDrop.Destination == secondDrop.Destination
                 && firstDrop.DestinationStop == secondDrop.DestinationStop;
             DrawMapDropoff(camera, view, firstDrop, 0, sharedDrop);
