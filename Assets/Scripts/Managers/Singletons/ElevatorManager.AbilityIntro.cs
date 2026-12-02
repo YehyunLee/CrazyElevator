@@ -740,7 +740,7 @@ namespace CrazyElevator.Managers
             int oldDepth = GUI.depth;
             GUI.matrix = Matrix4x4.identity;
             GUI.depth = -2000;
-            GUI.color = new Color(0f, 0f, 0f, fade);
+            GUI.color = new Color(0f, 0f, 0f, .20f * fade);
             GUI.DrawTexture(view, Texture2D.whiteTexture);
             float bar = view.height * .105f;
             Rect frame;
@@ -752,7 +752,7 @@ namespace CrazyElevator.Managers
                 frame = new Rect(view.x, view.center.y - height * .5f, view.width, height);
             }
             else frame = new Rect(view.x, view.y + bar, view.width, view.height - bar * 2f);
-            GUI.color = new Color(1f, 1f, 1f, fade);
+            GUI.color = new Color(1f, 1f, 1f, .55f * fade);
             GUI.DrawTexture(frame, introTexture,
                 playerPane ? ScaleMode.ScaleToFit : ScaleMode.ScaleAndCrop);
             if (abilityIntroKind == "VIP")
