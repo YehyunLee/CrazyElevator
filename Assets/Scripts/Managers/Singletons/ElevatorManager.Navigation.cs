@@ -676,12 +676,16 @@ namespace CrazyElevator.Managers
         }
 
         // ---------- Destination beacons (shaft view) ----------
+        // Where-to-go markers (drop-off and pickup tags, edge arrows) are drawn this much
+        // larger than the rest of the HUD so they read from across the room on a big screen.
+        internal const float NavigationScale = 1.8f;
+
         void DrawDestinationBeacons()
         {
             if (round == null || exteriorCamera == null || exteriorCar == null) return;
             Rider target = NearestDelivery();
             Rect view = Match != null ? Match.ViewRect(Seat) : new Rect(0f, 0f, Screen.width, Screen.height);
-            float size = MenuPresentation.GameplayHudScale(view.width, view.height);
+            float size = MenuPresentation.GameplayHudScale(view.width, view.height) * NavigationScale;
             if (target != null)
                 DrawDestinationBeacon(view, size, target.Destination, target.DestinationStop, target.IsVip);
             else if (NearestDuelPickup() is Rider pickup)
@@ -750,7 +754,8 @@ namespace CrazyElevator.Managers
             DrawBeaconTag(ClampInto(view, tag), size, label, vip);
         }
 
-        void DrawEdgePointer(Rect view, float size, Vector2 target, bool inFront, string label, bool vip)
+        void DrawEdgePointer(Rect view, float size, Vector2 target, bool inFront, string label, bool vip,
+            Color? seatColour = null, int side = 0)
         {
             // Keep clear of the status HUD and route banner above and the controls below.
             Rect safe = Inset(view, 40f * size, view.height * .16f, 40f * size, view.height * .13f);
@@ -761,7 +766,7 @@ namespace CrazyElevator.Managers
             Vector2 pointing = outward.normalized;
             Vector2 tip = safe.center + outward * Mathf.Min(1f, Mathf.Min(reachX, reachY));
 
-            float arrow = 40f * size;
+            float arrow = 52f * size;
             Vector2 tagSize = BeaconTagSize(size, label);
             float tagReach = Mathf.Abs(pointing.x) * tagSize.x * .5f + Mathf.Abs(pointing.y) * tagSize.y * .5f;
             Vector2 tagCentre = tip - pointing * (arrow + tagReach + 4f * size);
@@ -770,12 +775,16 @@ namespace CrazyElevator.Managers
 
             // Move the arrow and tag together when the manifest is in the way.
             Vector2 shift = PassengerListClearance(Union(tag, arrowBox), 12f * size);
+            // Pointers can all aim the same way: the pickup's stays centred, P1's leans left and
+            // P2's right, far enough that none of them stack.
+            shift.x += side * (tagSize.x * .5f + 75f * size);
             tag.position += shift;
             Vector2 arrowCentre = arrowBox.center + shift;
             if (inFront && (target - arrowCentre).sqrMagnitude > 1f) pointing = (target - arrowCentre).normalized;
             float nudge = (.5f + .5f * Mathf.Sin(Time.unscaledTime * 7f)) * 6f * size;
-            DrawBeaconArrow(arrowCentre + pointing * nudge, Mathf.Atan2(pointing.y, pointing.x) * Mathf.Rad2Deg, arrow);
-            DrawBeaconTag(ClampInto(view, tag), size, label, vip);
+            DrawBeaconArrow(arrowCentre + pointing * nudge, Mathf.Atan2(pointing.y, pointing.x) * Mathf.Rad2Deg, arrow,
+                seatColour);
+            DrawBeaconTag(ClampInto(view, tag), size, label, vip, seatColour);
         }
 
         Vector2 BeaconTagSize(float size, string text)
@@ -787,13 +796,17 @@ namespace CrazyElevator.Managers
             return new Vector2(width, 34f * size);
         }
 
-        void DrawBeaconTag(Rect tag, float size, string text, bool vip)
+        void DrawBeaconTag(Rect tag, float size, string text, bool vip, Color? seatColour = null)
         {
-            DrawDestinationPlate(tag, vip ? MenuPresentation.Paper : MenuPresentation.Teal, vip);
+            // A player's own drop-off wears that player's colour, so it reads without the words.
+            if (seatColour is Color colour)
+                MenuPresentation.Plaque(tag, colour, MenuPresentation.Ink, 2f);
+            else
+                DrawDestinationPlate(tag, vip ? MenuPresentation.Paper : MenuPresentation.Teal, vip);
             int previousSize = calloutNumber.fontSize;
             calloutNumber.fontSize = Mathf.RoundToInt(20f * size);
             MenuPresentation.Label(tag, new GUIContent(text), calloutNumber,
-                vip ? MenuPresentation.Ink : MenuPresentation.Paper);
+                vip && seatColour == null ? MenuPresentation.Ink : MenuPresentation.Paper);
             calloutNumber.fontSize = previousSize;
         }
 
@@ -809,12 +822,12 @@ namespace CrazyElevator.Managers
             return left < up ? new Vector2(-left, 0f) : new Vector2(0f, -up);
         }
 
-        void DrawBeaconArrow(Vector2 centre, float degrees, float length)
+        internal void DrawBeaconArrow(Vector2 centre, float degrees, float length, Color? colour = null)
         {
             Matrix4x4 previousMatrix = GUI.matrix;
             Color previousColour = GUI.color;
             GUIUtility.RotateAroundPivot(degrees, centre);
-            GUI.color = Gold;
+            GUI.color = colour ?? Gold;
             GUI.DrawTexture(new Rect(centre.x - length * .5f, centre.y - length * .5f, length, length), BeaconArrowTexture());
             GUI.color = previousColour;
             GUI.matrix = previousMatrix;

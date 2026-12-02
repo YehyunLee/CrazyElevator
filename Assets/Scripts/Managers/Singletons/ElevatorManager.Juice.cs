@@ -526,13 +526,14 @@ namespace CrazyElevator.Managers
         }
 
         // ---------- Shared camera: off-screen objective pointers ----------
-        internal void DrawSharedEdgePointer(Rect view, Vector3 worldPoint, string label, bool vip)
+        internal void DrawSharedEdgePointer(Rect view, Vector3 worldPoint, string label, bool vip, Color? seatColour = null,
+            int side = 0)
         {
             if (exteriorCamera == null || exteriorCar == null || calloutNumber == null) return;
             Vector3 screen = exteriorCamera.WorldToScreenPoint(worldPoint);
             Vector2 target = new Vector2(screen.x, Screen.height - screen.y);
-            float size = MenuPresentation.GameplayHudScale(view.width, view.height);
-            DrawEdgePointer(view, size, target, screen.z > 0f, label, vip);
+            float size = MenuPresentation.GameplayHudScale(view.width, view.height) * NavigationScale;
+            DrawEdgePointer(view, size, target, screen.z > 0f, label, vip, seatColour, side);
         }
 
         void ReleaseJuice()

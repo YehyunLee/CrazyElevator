@@ -1714,7 +1714,7 @@ namespace CrazyElevator.Match
             bool vip = rider.IsVip;
             Color accent = vip ? Gold : MenuPresentation.Brass;
             float clock = Time.unscaledTime;
-            float unit = Mathf.Clamp(body.height / 130f, .75f, 1.35f) * scale;
+            float unit = Mathf.Clamp(body.height / 130f, .75f, 1.35f) * scale * (rider.IsVip ? 1f : Game.NavigationScale);
 
             // Tag content and size.
             Vector2 tagSize = vip ? new Vector2(84f, 84f) * unit * (1f + .06f * Mathf.Sin(clock * 5f)) : new Vector2(70f, 22f) * unit;
@@ -1774,11 +1774,11 @@ namespace CrazyElevator.Match
             if (!TryProjectMapPoint(camera, view, actor.ShaftWorldPosition, out Vector2 centre)) return;
             float scale = MatchHudScale;
             Color accent = SeatAccent(seat);
-            float x = Mathf.Clamp(centre.x + side * 43f * scale, view.xMin + 20f * scale, view.xMax - 20f * scale);
+            float x = Mathf.Clamp(centre.x + side * 54f * scale, view.xMin + 28f * scale, view.xMax - 28f * scale);
             MenuPresentation.Paint(new Rect(Mathf.Min(centre.x, x), centre.y - scale,
                 Mathf.Abs(x - centre.x), 2f * scale), accent);
             var label = new Vector2(x, centre.y);
-            DrawMapTag(label, 36f, 25f, "P" + (seat + 1), accent);
+            DrawMapTag(label, 36f, 25f, "P" + (seat + 1), accent, 1.35f);
             if (seat == vipClaimSeat && vipClaimTime > 0f)
                 DrawVipClaim(label + new Vector2(0f, 32f * scale), accent, scale);
         }
@@ -1789,23 +1789,38 @@ namespace CrazyElevator.Match
             if (!TryProjectMapPoint(camera, view, player.MapLanding(rider), out Vector2 position))
             {
                 player.DrawSharedEdgePointer(view, player.MapLanding(rider) + Vector3.up * 1.6f,
-                    "P" + (seat + 1) + " DROP F" + ElevatorRound.FloorNumber(rider.Destination), rider.IsVip);
+                    "P" + (seat + 1) + "  F" + ElevatorRound.FloorNumber(rider.Destination), rider.IsVip, DropColour(seat),
+                    seat == 0 ? -1 : 1);
                 return;
             }
-            float scale = MatchHudScale;
-            float offset = sharedDrop ? (seat == 0 ? -37f : 37f) : 0f;
-            DrawMapTag(position + new Vector2(offset, 17f) * scale,
-                67f, 21f, "P" + (seat + 1) + " DROP", SeatAccent(seat));
+            // The landing glows in the player's colour under a big bouncing arrow and tag.
+            const float boost = Game.NavigationScale;
+            float scale = MatchHudScale * boost;
+            Color accent = DropColour(seat);
+            float x = position.x + (sharedDrop ? (seat == 0 ? -1f : 1f) * 44f * scale : 0f);
+            float pulse = .5f + .5f * Mathf.Sin(Time.unscaledTime * 6f);
+            MenuPresentation.Paint(new Rect(x - 36f * scale, position.y - 4f * scale, 72f * scale, 8f * scale),
+                new Color(accent.r, accent.g, accent.b, .55f + .45f * pulse));
+            float arrow = 50f * scale;
+            float bounce = Mathf.Abs(Mathf.Sin(Time.unscaledTime * 5f)) * 9f * scale;
+            var arrowCentre = new Vector2(x, position.y - 8f * scale - arrow * .5f - bounce);
+            player.DrawBeaconArrow(arrowCentre, 90f, arrow, accent);
+            DrawMapTag(new Vector2(x, arrowCentre.y - arrow * .5f - 16f * scale),
+                40f, 25f, "P" + (seat + 1), accent, boost, MenuPresentation.Paper);
         }
 
-        void DrawMapTag(Vector2 centre, float width, float height, string title, Color accent)
+        void DrawMapTag(Vector2 centre, float width, float height, string title, Color accent, float boost = 1f,
+            Color? text = null)
         {
-            float scale = MatchHudScale;
+            float scale = MatchHudScale * boost;
             Vector2 size = new Vector2(width, height) * scale;
             var tag = new Rect(centre - size * .5f, size);
-            MenuPresentation.Paint(new Rect(tag.x, tag.y + 2f * scale, tag.width, tag.height), MenuPresentation.Ink);
+            MenuPresentation.Paint(new Rect(tag.x, tag.y + 3f * scale, tag.width, tag.height), MenuPresentation.Ink);
             MenuPresentation.Paint(tag, accent);
-            DrawHudLabel(tag, title, roundStatus, MenuPresentation.Ink);
+            int font = roundStatus.fontSize;
+            roundStatus.fontSize = Mathf.RoundToInt(font * boost);
+            DrawHudLabel(tag, title, roundStatus, text ?? MenuPresentation.Ink);
+            roundStatus.fontSize = font;
         }
 
         static bool TryProjectMapPoint(Camera camera, Rect view, Vector3 worldPosition, out Vector2 point)
@@ -1960,6 +1975,8 @@ namespace CrazyElevator.Match
         }
 
         static Color SeatAccent(int seat) => seat == 0 ? MenuPresentation.Coral : MenuPresentation.Teal;
+        // Strong red and blue for where each player drops off, readable at a glance on any world.
+        static Color DropColour(int seat) => seat == 0 ? new Color32(232, 52, 48, 255) : new Color32(36, 112, 236, 255);
         static Vector2 GuiPoint(Vector3 projected) => new Vector2(projected.x, Screen.height - projected.y);
 
         void DrawVipIcon(Vector2 center, float size)
